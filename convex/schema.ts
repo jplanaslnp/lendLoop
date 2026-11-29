@@ -47,7 +47,22 @@ export const requestActorValidator = v.union(
 export const requestReasonValidator = v.union(
   v.literal("dates_taken"),
   v.literal("listing_archived"),
+  v.literal("listing_removed"),
   v.literal("due_date_passed"),
+);
+
+/** Why the system cancelled a request (owner archive / admin removal). */
+export const cancelReasonValidator = v.union(
+  v.literal("listing_archived"),
+  v.literal("listing_removed"),
+);
+
+export const auditActionValidator = v.union(
+  v.literal("listing_removed"),
+  v.literal("trusted_lender_granted"),
+  v.literal("trusted_lender_revoked"),
+  v.literal("admin_role_granted"),
+  v.literal("admin_role_revoked"),
 );
 
 export const borrowStatusValidator = v.union(
@@ -85,7 +100,10 @@ export default defineSchema({
     seedKey: v.optional(v.string()),
   })
     .index("by_clerkId", ["clerkId"])
-    .index("by_seedKey", ["seedKey"]),
+    .index("by_seedKey", ["seedKey"])
+    // Phase 9: real (seedKey undefined) users, optionally trusted only.
+    .index("by_seedKey_and_isTrustedLender", ["seedKey", "isTrustedLender"])
+    .searchIndex("search_name", { searchField: "name" }),
 
   listings: defineTable({
     ownerId: v.id("users"),
@@ -124,6 +142,12 @@ export default defineSchema({
     seedKey: v.optional(v.string()),
   })
     .index("by_seedKey", ["seedKey"])
+    // Phase 9: real (seedKey undefined) listings by status, for statistics.
+    .index("by_seedKey_and_status", ["seedKey", "status"])
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["status"],
+    })
     .index("by_owner", ["ownerId"])
     .index("by_status", ["status"])
     .index("by_category_and_status", ["category", "status"])
@@ -182,7 +206,7 @@ export default defineSchema({
     dueAt: v.optional(v.number()),
     cancelledBy: v.optional(v.id("users")),
     /** Set when the system cancelled the request, not a person. */
-    cancelReason: v.optional(v.literal("listing_archived")),
+    cancelReason: v.optional(cancelReasonValidator),
     /** Who approved / declined (always the owner; Phase 8). */
     approvedBy: v.optional(v.id("users")),
     declinedBy: v.optional(v.id("users")),
@@ -266,16 +290,29 @@ export default defineSchema({
     .index("by_request", ["requestId"]),
 
   /** Never exposed to standard users. */
+  /**
+   * Append-only record of administrative actions (Phase 9). Written only
+   * inside admin mutations (convex/admin.ts), in the same transaction as the
+   * action; nothing updates or deletes entries; only admins read them.
+   * `adminUserId` is absent for operator actions (internal `admin:setRole`).
+   */
   adminAuditLogs: defineTable({
-    adminUserId: v.id("users"),
-    action: v.union(
-      v.literal("listing_removed"),
-      v.literal("trusted_lender_granted"),
-      v.literal("trusted_lender_revoked"),
-    ),
+    adminUserId: v.optional(v.id("users")),
+    action: auditActionValidator,
     targetType: v.union(v.literal("listing"), v.literal("user")),
     targetId: v.string(),
     reason: v.optional(v.string()),
+    /** Fixed-shape context; never free-form client data. */
+    details: v.optional(
+      v.object({
+        listingName: v.optional(v.string()),
+        pendingRequestsCancelled: v.optional(v.number()),
+        previousTrustedLender: v.optional(v.boolean()),
+        previousRole: v.optional(roleValidator),
+      }),
+    ),
     createdAt: v.number(),
-  }).index("by_createdAt", ["createdAt"]),
+  })
+    .index("by_createdAt", ["createdAt"])
+    .index("by_target", ["targetType", "targetId"]),
 });

@@ -14,6 +14,7 @@ const PROTECTED_PREFIXES = [
   "/share",
   "/profile",
   "/users",
+  "/admin",
 ] as const;
 
 function isProtected(pathname: string): boolean {

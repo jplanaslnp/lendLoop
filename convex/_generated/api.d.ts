@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
 import type * as borrowRequests from "../borrowRequests.js";
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
@@ -32,6 +33,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
   borrowRequests: typeof borrowRequests;
   crons: typeof crons;
   http: typeof http;

@@ -651,6 +651,10 @@ describe("history", () => {
       }
     }
     expect(writes.sort()).toEqual([
+      // Phase 9 admin mutations (each audited; roles only via internal setRole).
+      "admin.grantTrustedLender",
+      "admin.removeListing",
+      "admin.revokeTrustedLender",
       "borrowRequests.cancel",
       "borrowRequests.create",
       "loans.approve",

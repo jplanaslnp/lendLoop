@@ -249,6 +249,22 @@ describe("My Profile listings", () => {
     ).toBeDisabled();
   });
 
+  it("links to the admin dashboard for admins only", () => {
+    state.queries["myListings:mine"] = [];
+    state.queries["admin:whoami"] = { isAdmin: false };
+    const view = withAuth(<MyProfileScreen />);
+    expect(screen.queryByRole("link", { name: "Admin dashboard" })).toBeNull();
+    state.queries["admin:whoami"] = { isAdmin: true };
+    view.rerender(
+      <AuthProvider>
+        <MyProfileScreen />
+      </AuthProvider>,
+    );
+    expect(
+      screen.getByRole("link", { name: "Admin dashboard" }),
+    ).toHaveAttribute("href", "/admin");
+  });
+
   it("shows real lending and borrowing history", () => {
     state.queries["myListings:mine"] = [];
     const listing = {
@@ -274,7 +290,12 @@ describe("My Profile listings", () => {
         ...common,
         status: "borrowed",
         listing: { ...listing, name: "Hedge Trimmer" },
-        borrower: { profileId: "b", displayName: "Bruno M.", imageUrl: null },
+        borrower: {
+          profileId: "b",
+          displayName: "Bruno M.",
+          imageUrl: null,
+          isTrustedLender: false,
+        },
       },
     ];
     state.queries["borrowRequests:mine"] = [
@@ -290,7 +311,12 @@ describe("My Profile listings", () => {
         cancelledAt: null,
         pickupNote: null,
         listing: { ...listing, name: "Step Ladder" },
-        owner: { profileId: "o", displayName: "Olive T.", imageUrl: null },
+        owner: {
+          profileId: "o",
+          displayName: "Olive T.",
+          imageUrl: null,
+          isTrustedLender: false,
+        },
       },
     ];
     withAuth(<MyProfileScreen />);

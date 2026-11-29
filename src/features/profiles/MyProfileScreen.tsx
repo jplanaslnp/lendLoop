@@ -91,6 +91,8 @@ export function MyProfileScreen() {
   const today = useLocalToday() ?? NOT_YET;
   const borrowed = useQuery(api.borrowRequests.mine);
   const lent = useQuery(api.loans.incoming);
+  // Admins get a link to the dashboard (Convex checks the role again there).
+  const access = useQuery(api.admin.whoami);
   const items = myListings ?? [];
   const archiveListing = useMutation(api.myListings.archive);
   const [removing, setRemoving] = useState(false);
@@ -309,6 +311,16 @@ export function MyProfileScreen() {
               </Button>
             </div>
           </section>
+
+          {access?.isAdmin ? (
+            <Link
+              href={ROUTES.admin}
+              className="flex min-h-[50px] items-center justify-center gap-2.5 rounded-full border border-solid border-[rgba(47,70,54,.08)] bg-surface text-base font-bold text-primary shadow-chip hover:bg-lavender-soft hover:text-primary"
+            >
+              <Icon name="lock" size={19} />
+              Admin dashboard
+            </Link>
+          ) : null}
 
           <section aria-label="My Items" className={PROFILE_CARD}>
             <SectionHeading

@@ -603,6 +603,7 @@ describe("reading requests", () => {
       profileId: expect.any(String),
       displayName: "Olive T.",
       imageUrl: null,
+      isTrustedLender: false, // Phase 9 trust designation
     });
     const json = JSON.stringify(row);
     expect(json).not.toContain("Olive Tester");

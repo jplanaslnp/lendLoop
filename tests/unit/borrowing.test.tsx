@@ -74,7 +74,12 @@ const TOOL: ListingDetail = {
   longDescription: null,
   conditionNote: null,
   details: [],
-  owner: { profileId: "u_marc", displayName: "Marc S.", imageUrl: null },
+  owner: {
+    profileId: "u_marc",
+    displayName: "Marc S.",
+    imageUrl: null,
+    isTrustedLender: false,
+  },
 };
 
 const withAuth = (ui: React.ReactNode) =>
@@ -262,7 +267,12 @@ const mine = (extra: Partial<MyRequest> = {}): MyRequest => ({
     photo: null,
     active: true,
   },
-  owner: { profileId: "u_olive", displayName: "Olive T.", imageUrl: null },
+  owner: {
+    profileId: "u_olive",
+    displayName: "Olive T.",
+    imageUrl: null,
+    isTrustedLender: false,
+  },
   ...extra,
 });
 
@@ -290,7 +300,12 @@ const incoming = (extra: Partial<IncomingRequest> = {}): IncomingRequest => ({
     photo: null,
     active: true,
   },
-  borrower: { profileId: "u_bruno", displayName: "Bruno M.", imageUrl: null },
+  borrower: {
+    profileId: "u_bruno",
+    displayName: "Bruno M.",
+    imageUrl: null,
+    isTrustedLender: false,
+  },
   ...extra,
 });
 

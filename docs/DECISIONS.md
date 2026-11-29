@@ -25,7 +25,7 @@ Record decisions that affect product behavior, schema, security or architecture.
 - [x] (Phase 8: borrower cancels pending/approved/ready; owner cancels approved/ready; no cancelling after pickup; extensions out of scope) Confirm cancellation and extension policies.
 - [ ] Confirm exact owner details shown to borrower and at what status.
 - [ ] Confirm notification channel for evaluation (mock, email, Slack or Discord).
-- [ ] Confirm whether admins need a dedicated dashboard in the evaluation.
+- [x] (Phase 9: yes, `/admin`) Confirm whether admins need a dedicated dashboard in the evaluation.
 
 ## Pending decisions found in the design audit (to resolve before Phase 2)
 Recorded during Phase 1. These describe differences between the design export (`design/`) and the documentation. Nothing here has been decided; the documentation stays authoritative until each item is confirmed.
@@ -204,4 +204,33 @@ Known limitations (Phase 8):
 - `convex-test` runs mutations one after another: the concurrent-approval test checks the outcome; the retry itself is Convex's transaction guarantee.
 - `incoming` and `mine` return the latest 100 requests (no pagination yet).
 - E2E runs leave archived test listings and finished test loans in the dev deployment.
+
+## Notes from Phase 9 (admin dashboard)
+Approved by the product owner before implementation:
+- **Admin permissions** (all enforced in Convex with `requireAdmin`; nothing accepts a role, actor or timestamp from the client): remove any active listing, read every listing, request/loan (with full history), user and audit entry, and grant or revoke Trusted Lender. Admins **cannot** change loan states; their own requests and loans follow the Phase 8 member rules.
+- **Bootstrap:** the admin role is assigned only by the internal function `admin:setRole` (CLI or Convex dashboard, i.e. someone with deploy access). There is no public mutation or UI for roles. Demo users can't be admins. Each role change is written to `adminAuditLogs` (`admin_role_granted` / `admin_role_revoked`) without an `adminUserId`, which marks it as an operator action.
+- **Listing removal:** only active, non-demo listings; a reason is required (3–300 characters). Refused while the listing has a loan that is approved, ready for pickup, borrowed, overdue or return pending (no loan is ever changed). Otherwise the listing becomes `removed` (`removedAt`, `removedBy`, `removalReason`), its pending requests are cancelled (`cancelReason: "listing_removed"`, history actor `system`), photos are kept, and the audit entry is written in the same transaction.
+- **Trusted Lender** is a designation, not a role, and grants no permissions. Only admins grant or revoke it, never for themselves, only for real enabled members; a no-op grant/revoke is refused (no duplicate audit entries). Reason optional when granting, required (3–300 characters) when revoking. Members see a small "Trusted Lender" pill next to the owner's name (product page owner block, Explore card owner line); logged-out visitors don't (Phase 5: nothing about the owner reaches them).
+- **What admins see:** full names, email when stored, member since, role, Trusted Lender status and activity counts. Never Clerk IDs or tokens; never borrowers' messages or owners' pickup notes.
+- **Audit log:** the existing `adminAuditLogs` table, extended with an optional fixed-shape `details` object (listing name at removal, pending requests cancelled, previous trust/role value) and a `by_target` index. Written only inside admin mutations; nothing updates or deletes entries; only admins read them.
+- **Statistics** exclude demo data by reading only index ranges that skip seed rows (`listings.by_seedKey_and_status`, `users.by_seedKey_and_isTrustedLender`) and `borrowRequests.by_status` (requests on demo listings can't exist since Phase 7). "Active loans" counts `borrowed`, `overdue` and `return_pending`.
+- **Search and lists:** Convex search indexes on listing and user names; listings, loans, users and the audit log are paginated.
+
+Implementation notes (Phase 9):
+- `convex/admin.ts`: `whoami` (for the UI; no error for non-admins), `overview`, `listings`, `listing`, `removeListing`, `loans`, `users`, `user`, `grantTrustedLender`, `revokeTrustedLender`, `auditLog`, and the internal `setRole`. Every function except `whoami` and the internal `setRole` starts with `requireAdmin`.
+- The UI lives at `/admin` (five routes, gated as an account page in `proxy.ts`); non-admins see "Admins only" and no admin data is requested. The only change to existing screens is an "Admin dashboard" link in My Profile, shown to admins only, and the Trusted Lender badge for members.
+- Schema (additive): indexes `users.by_seedKey_and_isTrustedLender`, `listings.by_seedKey_and_status`, search indexes `users.search_name` and `listings.search_name`, `adminAuditLogs.by_target`; `adminAuditLogs.adminUserId` became optional (operator entries) and gained `details` and two role actions; `listing_removed` added as a cancel/history reason; the members-only owner view gained `isTrustedLender`. No stored data needed migrating (the audit table was empty).
+- Admin removal of a listing hides it like an archive does; its owner sees it disappear from My Profile with no explanation (no notifications until Phase 10).
+
+Security notes (Phase 9):
+- Roles change only through the internal `setRole` (deploy access required); there is no public role mutation (enforced by the public-write allowlist test in `tests/convex/loans.test.ts`).
+- Admin results contain names, stored emails, roles, trust status and activity counts, but no Clerk IDs, tokens, borrowers' messages or owners' pickup notes (tested).
+- Audit entries are inserted only inside the admin mutations and `setRole`, in the same transaction; no function updates or deletes them; only admins can read them.
+- The admin link and dashboard visibility are presentation only: every admin query and mutation re-checks the role in Convex.
+
+Known limitations (Phase 9):
+- Statistics count index ranges with `collect()`, so cost grows with the number of matching rows (fine at evaluation scale; the Convex aggregate component would be the next step and needs approval as a dependency).
+- Loan and member searches return at most about 100 results without pagination; plain lists are paginated.
+- Admin sessions use the same Clerk session as members; MFA for admins (docs/10) is a Clerk setting not changed in this phase.
+- `tests/e2e/admin.spec.ts` needs a third Clerk test user with the admin role on dev; until `E2E_CLERK_ADMIN_*` is set, its two tests are skipped.
 

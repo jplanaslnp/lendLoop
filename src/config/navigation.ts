@@ -7,6 +7,10 @@ export const ROUTES = {
   tool: (id: string) => `/tools/${id}`,
   editListing: (id: string) => `/share/${id}`,
   user: (id: string) => `/users/${id}`,
+  /** Admin dashboard (Phase 9); every admin read/write is checked in Convex. */
+  admin: "/admin",
+  adminSection: (section: "listings" | "loans" | "users" | "audit") =>
+    `/admin/${section}`,
 } as const;
 
 export type NavKey = "explore" | "borrowing" | "lending" | "share" | "profile";

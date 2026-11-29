@@ -23,6 +23,7 @@ import {
 } from "./lib/requestRules";
 import {
   borrowStatusValidator,
+  cancelReasonValidator,
   requestActorValidator,
   requestReasonValidator,
 } from "./schema";
@@ -426,7 +427,7 @@ const myRequestDto = v.object({
   declinedAt: optionalTime,
   cancelledAt: optionalTime,
   cancelledBy: v.union(v.literal("you"), v.literal("owner"), v.null()),
-  cancelReason: v.union(v.literal("listing_archived"), v.null()),
+  cancelReason: v.union(cancelReasonValidator, v.null()),
   declineReason: v.union(v.literal("dates_taken"), v.null()),
   /** UTC instant the loan becomes overdue (set at pickup). */
   dueAt: optionalTime,
@@ -499,7 +500,12 @@ export const mine = query({
         },
         owner: owner
           ? toOwner(owner)
-          : { profileId: "", displayName: "Neighbour", imageUrl: null },
+          : {
+              profileId: "",
+              displayName: "Neighbour",
+              imageUrl: null,
+              isTrustedLender: false,
+            },
       });
     }
     return result;

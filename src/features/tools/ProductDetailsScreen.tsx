@@ -21,6 +21,7 @@ import { MapPreview } from "@/components/ui/MapPreview";
 import { PersonAvatar } from "@/components/ui/PersonAvatar";
 import { AvailabilityPill } from "@/components/ui/StatusBadge";
 import { Toast, useToast } from "@/components/ui/Toast";
+import { TrustedLenderBadge } from "@/components/ui/TrustedLenderBadge";
 import { getCategory, getConditionLabel } from "@/config/categories";
 import { ROUTES } from "@/config/navigation";
 import { useAuthUi } from "@/features/auth/AuthProvider";
@@ -340,6 +341,9 @@ export function ProductDetailsScreen({
           >
             {owner.displayName}
           </span>
+          {owner.isTrustedLender ? (
+            <TrustedLenderBadge className="mt-1" />
+          ) : null}
           <span className="mt-0.5 block text-sm text-ink-soft">
             {tool.locationLabel}
           </span>

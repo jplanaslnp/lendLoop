@@ -64,7 +64,14 @@ pnpm exec playwright install chromium
 ### Loans and history
 Requests, approvals, pickups and returns are Convex mutations (`convex/borrowRequests.ts`, `convex/loans.ts`); every status change is recorded in the append-only `requestEvents` table. An hourly Convex cron marks loans overdue. Requests created before Phase 8 can be given their history once with `npx convex run loans:backfillHistory` (idempotent; changes no statuses).
 
-The signed-in e2e tests use Clerk **development** test users (`+clerk_test` emails, code 424242), read from your local environment only: `E2E_CLERK_USER_EMAIL` / `E2E_CLERK_USER_PASSWORD` (borrower) and, for the borrowing tests, a second user `E2E_CLERK_OWNER_EMAIL` / `E2E_CLERK_OWNER_PASSWORD` (owner; used by `tests/e2e/borrowing.spec.ts` and `tests/e2e/lifecycle.spec.ts`). Tests whose variables are missing are skipped. Never commit these values.
+### Admin dashboard
+`/admin` (Overview, Listings, Loans, Users / Trusted Lenders, Audit Log) is for accounts with the `admin` role; every admin query and mutation checks the role in Convex. Roles can't be set from the app: an operator with deploy access assigns them with the internal function, after the person has signed in once (find their `users` document ID in the Convex dashboard):
+```bash
+npx convex run admin:setRole '{"userId":"<users document id>","role":"admin","reason":"First admin"}'
+```
+Each role change is recorded in the admin audit log as an operator action. Use `"role":"user"` to remove the role.
+
+The signed-in e2e tests use Clerk **development** test users (`+clerk_test` emails, code 424242), read from your local environment only: `E2E_CLERK_USER_EMAIL` / `E2E_CLERK_USER_PASSWORD` (borrower) and, for the borrowing tests, a second user `E2E_CLERK_OWNER_EMAIL` / `E2E_CLERK_OWNER_PASSWORD` (owner; used by `tests/e2e/borrowing.spec.ts`, `tests/e2e/lifecycle.spec.ts` and `tests/e2e/admin.spec.ts`), plus a third user `E2E_CLERK_ADMIN_EMAIL` / `E2E_CLERK_ADMIN_PASSWORD` who has been given the admin role on the development deployment with `admin:setRole` (`tests/e2e/admin.spec.ts`). Tests whose variables are missing are skipped. Never commit these values.
 
 ### Scripts
 | Command | Purpose |

@@ -176,15 +176,23 @@ export function getBanner(request: LoanView, today: Date): Banner {
       ? B(
           "cancelled",
           "Listing removed",
-          "The owner removed this listing, so the request was cancelled.",
+          isOwner
+            ? "You removed this listing, so the request was cancelled."
+            : "The owner removed this listing, so the request was cancelled.",
         )
-      : B(
-          "cancelled",
-          `Cancelled by ${by}`,
-          request.previousStatus === "pending" && !isOwner
-            ? `${request.log.cancelled} · the request was withdrawn.`
-            : `${request.log.cancelled} · the reserved dates were released.`,
-        );
+      : request.cancelReason === "listing_removed"
+        ? B(
+            "cancelled",
+            "Listing removed",
+            "LendLoop removed this listing, so the request was cancelled.",
+          )
+        : B(
+            "cancelled",
+            `Cancelled by ${by}`,
+            request.previousStatus === "pending" && !isOwner
+              ? `${request.log.cancelled} · the request was withdrawn.`
+              : `${request.log.cancelled} · the reserved dates were released.`,
+          );
 
   if (isOwner) {
     switch (request.status) {
@@ -341,10 +349,9 @@ export function getTimeline(request: LoanView, today: Date): TimelineStep[] {
         kind: "done",
       })),
       {
-        title:
-          request.cancelReason === "listing_archived"
-            ? "Cancelled · listing removed"
-            : `Cancelled by ${request.cancelledBy === "you" ? "you" : first}`,
+        title: request.cancelReason
+          ? "Cancelled · listing removed"
+          : `Cancelled by ${request.cancelledBy === "you" ? "you" : first}`,
         subtitle:
           request.previousStatus === "pending" && !isOwner
             ? request.log.cancelled

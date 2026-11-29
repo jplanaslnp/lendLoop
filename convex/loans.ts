@@ -30,7 +30,7 @@ import {
   startOfDayIn,
   todayIn,
 } from "./lib/requestRules";
-import { borrowStatusValidator } from "./schema";
+import { borrowStatusValidator, cancelReasonValidator } from "./schema";
 
 /**
  * Loan lifecycle after the request (Phase 8, docs/DECISIONS.md): the owner
@@ -338,7 +338,7 @@ const incomingDto = v.object({
   createdAt: v.number(),
   dueAt: v.union(v.number(), v.null()),
   cancelledBy: v.union(v.literal("you"), v.literal("borrower"), v.null()),
-  cancelReason: v.union(v.literal("listing_archived"), v.null()),
+  cancelReason: v.union(cancelReasonValidator, v.null()),
   declineReason: v.union(v.literal("dates_taken"), v.null()),
   history: v.array(historyDto),
   listing: v.object({
@@ -397,7 +397,12 @@ export const incoming = query({
         },
         borrower: borrower
           ? toOwner(borrower)
-          : { profileId: "", displayName: "Neighbour", imageUrl: null },
+          : {
+              profileId: "",
+              displayName: "Neighbour",
+              imageUrl: null,
+              isTrustedLender: false,
+            },
       });
     }
     return result;

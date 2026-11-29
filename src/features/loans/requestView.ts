@@ -25,7 +25,7 @@ export type LoanView = {
   /** For cancelled requests: the status before cancellation. */
   previousStatus?: LoanStatus;
   cancelledBy?: "you" | "them";
-  cancelReason?: "listing_archived";
+  cancelReason?: "listing_archived" | "listing_removed";
   /** Declined automatically because another request got the dates. */
   declineReason?: "dates_taken";
   /** The borrower's optional message to the owner. */
@@ -91,6 +91,10 @@ export type IncomingRequest = FunctionReturnType<
   typeof api.loans.incoming
 >[number];
 type ConvexStatus = MyRequest["status"];
+
+/** Convex request status → the design's status vocabulary. */
+export const toLoanStatus = (status: ConvexStatus): LoanStatus =>
+  STATUS[status];
 
 const STATUS: Record<ConvexStatus, LoanStatus> = {
   pending: "pending",

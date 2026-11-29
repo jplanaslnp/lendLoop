@@ -35,6 +35,8 @@ export const ownerDto = v.object({
   /** First name and last-name initial, e.g. "Marc S.". */
   displayName: v.string(),
   imageUrl: v.union(v.string(), v.null()),
+  /** Admin-granted trust designation (Phase 9); grants no permissions. */
+  isTrustedLender: v.boolean(),
 });
 
 const itemFields = {
@@ -130,6 +132,7 @@ export function toOwner(owner: Doc<"users">): Infer<typeof ownerDto> {
     profileId: owner.seedKey ?? owner._id,
     displayName: shortDisplayName(owner.name),
     imageUrl: owner.imageUrl ?? null,
+    isTrustedLender: owner.isTrustedLender,
   };
 }
 

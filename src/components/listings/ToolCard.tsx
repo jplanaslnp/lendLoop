@@ -13,6 +13,7 @@ import {
   toToolPhotos,
   type ListingCard,
 } from "@/features/listings/types";
+import { TrustedLenderBadge } from "@/components/ui/TrustedLenderBadge";
 import { cn } from "@/lib/cn";
 
 /**
@@ -110,6 +111,7 @@ export function ToolCard({
               <span className={cn("truncate font-medium text-forest", s.meta)}>
                 {owner.displayName}
               </span>
+              {owner.isTrustedLender ? <TrustedLenderBadge compact /> : null}
             </div>
             <span
               className={cn(

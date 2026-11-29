@@ -166,9 +166,11 @@ describe("listings — signed-in member", () => {
     });
     for (const card of cards) {
       const { owner } = card as MemberListingCard;
+      // Phase 9 adds the admin-granted Trusted Lender flag (members only).
       expect(Object.keys(owner).sort()).toEqual([
         "displayName",
         "imageUrl",
+        "isTrustedLender",
         "profileId",
       ]);
       const json = JSON.stringify(card);

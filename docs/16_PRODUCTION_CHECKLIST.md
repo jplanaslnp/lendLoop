@@ -21,6 +21,19 @@
 - [ ] No privileged secrets in browser bundle.
 
 ## n8n
+These items are for the **production** instance, which doesn't exist yet. The running development/demo instance doesn't complete any of them; its status is in `docs/17_N8N_SELF_HOSTING.md`, "Current status".
+
+- [ ] Production n8n instance, isolated from development/demo, with its own domain, credentials and secrets.
+- [ ] n8n Community Edition self-hosted with Docker Compose on the VPS (no n8n Cloud).
+- [ ] Every image pinned to an exact version (n8n, PostgreSQL, proxy).
+- [ ] PostgreSQL used for n8n persistence, reachable only on the internal Docker network.
+- [ ] Persistent volumes for n8n data, PostgreSQL and TLS certificates.
+- [ ] `restart: unless-stopped` and health checks on every container; Docker enabled at boot.
+- [ ] HTTPS with valid certificates; only ports 80/443 (and restricted SSH) open.
+- [ ] Editor UI restricted (owner account plus IP allow-list, SSH tunnel or VPN); only webhook paths public.
+- [ ] Server `.env` mode 600, not in Git; `N8N_ENCRYPTION_KEY` stored separately in a vault.
+- [ ] Daily off-VPS backups (`pg_dump`, `n8n_data`) and a rehearsed restore.
+- [ ] External uptime check on `/healthz`.
 - [ ] Request notification workflow imported and enabled.
 - [ ] Overdue reminder workflow imported and enabled.
 - [ ] Error workflow configured.
@@ -39,5 +52,8 @@
 - [ ] Data retention/deletion policy defined.
 - [ ] Incident and secret-rotation procedure.
 
+## Email
+- [ ] Every item in `docs/18_EMAIL_AND_PRIVACY.md`, "Before production".
+
 ## Short production-readiness note
-The MVP architecture is suitable for a small-to-medium evaluation deployment. Before real production use, I would add a formal operational review of Convex access patterns and limits, stronger abuse/rate controls, provider delivery guarantees, structured monitoring/alerting, automated backup/restore exercises, privacy/legal review, and a documented incident response process. I would also validate the n8n hosting model and webhook throughput under expected load, and consider a dedicated notification provider with delivery tracking if notifications become business-critical.
+The MVP architecture is suitable for a small-to-medium evaluation deployment. Before real production use, I would add a formal operational review of Convex access patterns and limits, stronger abuse/rate controls, provider delivery guarantees, structured monitoring/alerting, automated backup/restore exercises, privacy/legal review, and a documented incident response process. n8n is self-hosted (Community Edition, Docker on a VPS), so the team owns its patching, backups, monitoring and recovery; I would validate VPS sizing and webhook throughput under expected load, and consider a dedicated notification provider with delivery tracking if notifications become business-critical.

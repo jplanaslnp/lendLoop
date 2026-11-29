@@ -19,6 +19,7 @@ import {
   PENDING_UPLOADS_MAX,
   PHOTO_MAX_BYTES,
 } from "./lib/listingRules";
+import { readLimited } from "./lib/requestBody";
 
 /**
  * Photo uploads (Phase 6). The browser POSTs the file to `/photos` on the
@@ -100,34 +101,6 @@ function fail(code: UploadErrorCode, origin: string | null) {
     STATUS[code],
     origin,
   );
-}
-
-/** Reads at most `limit + 1` bytes, so oversized bodies stop early. */
-async function readLimited(
-  request: Request,
-  limit: number,
-): Promise<Uint8Array<ArrayBuffer> | "too_large"> {
-  const reader = request.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > limit) {
-      await reader.cancel();
-      return "too_large";
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 }
 
 /** Can the caller upload right now? Same checks as `record`, read-only. */

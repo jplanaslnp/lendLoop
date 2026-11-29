@@ -14,6 +14,15 @@ Make borrowing local items practical, safe and easy without requiring neighbours
 - Desktop and mobile browser layouts.
 - This is not a native iOS/Android application.
 
+## Technology stack
+- Next.js (App Router)
+- Clerk for authentication
+- Convex for data and backend logic (the source of truth for all application data)
+- n8n Community Edition, self-hosted via Docker on a VPS, for workflow automation
+- TypeScript
+
+n8n Cloud is not used, and the project must not depend on an n8n Cloud trial or subscription. Hosting details: `docs/17_N8N_SELF_HOSTING.md`.
+
 ## Main user journeys
 1. Visitor opens the public Explore page and sees a read-only list of available tools.
 2. Visitor chooses Sign in to lend or borrow and authenticates through Clerk.

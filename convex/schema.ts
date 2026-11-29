@@ -77,6 +77,73 @@ export const borrowStatusValidator = v.union(
   v.literal("cancelled"),
 );
 
+/** What an outbox event tells its recipient (convex/lib/notifications.ts). */
+export const notificationKindValidator = v.union(
+  v.literal("request_created"),
+  v.literal("request_approved"),
+  v.literal("request_declined"),
+  v.literal("request_dates_taken"),
+  v.literal("ready_for_pickup"),
+  v.literal("pickup_confirmed"),
+  v.literal("return_marked"),
+  v.literal("return_confirmed"),
+  v.literal("cancelled_by_borrower"),
+  v.literal("cancelled_by_owner"),
+  v.literal("listing_unavailable"),
+);
+
+/** Every code an outbox event can record; never a raw error message. */
+export const automationCodeValidator = v.union(
+  // Deliberately not sent.
+  v.literal("BEFORE_ACTIVATION"),
+  v.literal("SUPERSEDED"),
+  v.literal("RECIPIENT_MISSING"),
+  v.literal("RECIPIENT_DISABLED"),
+  v.literal("RECIPIENT_DEMO"),
+  v.literal("OPERATOR_CANCELLED"),
+  v.literal("NO_EMAIL"),
+  v.literal("NOT_ALLOWED"),
+  v.literal("SUPPRESSED"),
+  v.literal("RECIPIENT_LIMIT"),
+  // Failed.
+  v.literal("RECIPIENT_CHANGED"),
+  v.literal("MODE_CHANGED"),
+  v.literal("MISMATCH"),
+  v.literal("PAYLOAD_MISSING"),
+  v.literal("REJECTED"),
+  v.literal("EXPIRED"),
+  v.literal("ATTEMPTS_USED"),
+  v.literal("UNCERTAIN"),
+  // Waiting for a retry.
+  v.literal("TEMPORARY"),
+  v.literal("UNKNOWN"),
+  v.literal("LOCK_EXPIRED"),
+  v.literal("DISPATCH_FAILED"),
+  v.literal("SETUP_ERROR"),
+  v.literal("LOOKUP_FAILED"),
+  v.literal("DAILY_LIMIT"),
+  v.literal("PROVIDER_LIMIT"),
+);
+
+/** What Resend last reported about an email it accepted. */
+export const deliveryStatusValidator = v.union(
+  v.literal("sent"),
+  v.literal("delayed"),
+  v.literal("delivered"),
+  v.literal("suppressed"),
+  v.literal("failed"),
+  v.literal("bounced"),
+  v.literal("complained"),
+);
+
+/** Why an operator handled a failed event. */
+export const operatorReasonValidator = v.union(
+  v.literal("setup_fixed"),
+  v.literal("confirmed_not_sent"),
+  v.literal("confirmed_sent"),
+  v.literal("no_longer_needed"),
+);
+
 export default defineSchema({
   /** Application profile keyed by the Clerk subject (`sub`). */
   users: defineTable({
@@ -244,31 +311,137 @@ export default defineSchema({
     backfilled: v.optional(v.literal(true)),
   }).index("by_request", ["requestId"]),
 
-  /** Outbox for notification events sent to n8n (Phase 10+). */
+  /**
+   * Notification outbox (Phase 10). Rows are added only by
+   * convex/lib/history.ts, in the same transaction as the history event they
+   * describe, or by an operator's replay; only convex/automation.ts
+   * and convex/emailDelivery.ts change them. They hold IDs and delivery
+   * state, never names, emails or message content. Missing optional numbers sort
+   * before every number in an index, so date ranges need a lower bound.
+   */
   automationEvents: defineTable({
+    /** One per history event and recipient, plus one per replay. */
     eventKey: v.string(),
     eventType: v.union(
       v.literal("borrow_request_created"),
       v.literal("borrow_request_status_changed"),
       v.literal("overdue_reminder"),
     ),
+    kind: notificationKindValidator,
     requestId: v.id("borrowRequests"),
+    requestEventId: v.id("requestEvents"),
+    recipientRole: v.union(v.literal("borrower"), v.literal("owner")),
     recipientUserId: v.id("users"),
+    /**
+     * `sent` means the provider (or the mock) accepted it, not that it
+     * reached an inbox; `skipped` means it was deliberately not sent.
+     */
     status: v.union(
       v.literal("pending"),
       v.literal("processing"),
       v.literal("sent"),
       v.literal("failed"),
+      v.literal("skipped"),
     ),
     attemptCount: v.number(),
+    /** When a pending event is next due. */
+    nextAttemptAt: v.optional(v.number()),
+    /** When the current attempt's lock ends. */
+    leaseExpiresAt: v.optional(v.number()),
+    /** Attempts that were claimed, each at most once (MAX_ATTEMPTS in all). */
+    claimedAttempts: v.optional(v.array(v.number())),
+    /** Never reset: starts the provider's duplicate-protection window. */
+    firstClaimedAt: v.optional(v.number()),
+    /**
+     * A claimed attempt ended without a clear result, so it may have been
+     * sent. Never cleared; such an event is never marked `skipped`.
+     */
+    mayHaveSent: v.optional(v.literal(true)),
+    /** Set at the first claim; it can't change after that. */
+    deliveryMode: v.optional(v.union(v.literal("mock"), v.literal("resend"))),
+    /** Resend's ID for the accepted email. */
+    providerMessageId: v.optional(v.string()),
+    /** From Resend's webhooks, which can be late, repeated or out of order. */
+    deliveryStatus: v.optional(deliveryStatusValidator),
+    /** When Resend first reported a problem (see the health check). */
+    deliveryProblemAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
     sentAt: v.optional(v.number()),
-    lastErrorCode: v.optional(v.string()),
+    /** When the event was sent, failed or skipped. */
+    finishedAt: v.optional(v.number()),
+    /** When an operator dealt with a failure, and why. */
+    acknowledgedAt: v.optional(v.number()),
+    operatorReason: v.optional(operatorReasonValidator),
+    /** On a replay: the failed event it repeats. */
+    replayOf: v.optional(v.id("automationEvents")),
+    /** On a replay: the operator accepted that it might be a duplicate. */
+    duplicateRiskAccepted: v.optional(v.literal(true)),
+    lastErrorCode: v.optional(automationCodeValidator),
   })
     .index("by_eventKey", ["eventKey"])
     .index("by_status_and_createdAt", ["status", "createdAt"])
+    .index("by_status_and_nextAttemptAt", ["status", "nextAttemptAt"])
+    .index("by_status_and_leaseExpiresAt", ["status", "leaseExpiresAt"])
+    .index("by_status_and_finishedAt", ["status", "finishedAt"])
+    .index("by_status_and_acknowledgedAt", ["status", "acknowledgedAt"])
+    .index("by_status_and_lastErrorCode", ["status", "lastErrorCode"])
+    .index("by_deliveryMode_and_firstClaimedAt", [
+      "deliveryMode",
+      "firstClaimedAt",
+    ])
+    .index("by_recipient_and_mode_and_firstClaimedAt", [
+      "recipientUserId",
+      "deliveryMode",
+      "firstClaimedAt",
+    ])
+    .index("by_deliveryProblemAt", ["deliveryProblemAt"])
+    .index("by_status_code_and_acknowledgedAt", [
+      "status",
+      "lastErrorCode",
+      "acknowledgedAt",
+      "firstClaimedAt",
+    ])
     .index("by_request", ["requestId"]),
+
+  /**
+   * The one shared wake-up for delivery (convex/lib/automationWake.ts).
+   * There is at most one row, and never one scheduled job per event.
+   */
+  automationWake: defineTable({
+    at: v.number(),
+    jobId: v.id("_scheduled_functions"),
+  }),
+
+  /**
+   * Addresses that must not be emailed again, after a permanent bounce or a
+   * complaint. Only a keyed hash (HMAC) is stored, never the address.
+   */
+  emailSuppressions: defineTable({
+    addressHash: v.string(),
+    reason: v.union(
+      v.literal("bounced"),
+      v.literal("complained"),
+      v.literal("suppressed"),
+    ),
+    createdAt: v.number(),
+  }).index("by_addressHash", ["addressHash"]),
+
+  /**
+   * The exact content frozen at an event's first claim, so every retry is
+   * identical (Resend needs that to block duplicates). Only a real email has
+   * addresses. No public function or endpoint returns it, and it is deleted
+   * once the event is sent, failed or skipped.
+   */
+  automationPayloads: defineTable({
+    eventId: v.id("automationEvents"),
+    from: v.optional(v.string()),
+    to: v.optional(v.string()),
+    subject: v.string(),
+    text: v.string(),
+    html: v.string(),
+    createdAt: v.number(),
+  }).index("by_event", ["eventId"]),
 
   automationReminders: defineTable({
     reminderKey: v.string(),

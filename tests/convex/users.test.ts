@@ -67,6 +67,41 @@ describe("users (Clerk identity bridge)", () => {
     expect(await asBob.query(api.users.current, {})).toBeNull();
   });
 
+  it("needs an explicit verified flag, and clears the email without one", async () => {
+    const t = convexTest(schema, modules);
+    const asAlice = t.withIdentity(alice);
+    await asAlice.mutation(api.users.ensureCurrent, {});
+    expect((await asAlice.query(api.users.current, {}))?.email).toBe(
+      "alice@example.com",
+    );
+
+    // The same person, but the token no longer says the email is verified.
+    const unflagged = t.withIdentity({
+      subject: alice.subject,
+      issuer: alice.issuer,
+      name: alice.name,
+      email: alice.email,
+    });
+    await unflagged.mutation(api.users.ensureCurrent, {});
+    expect((await unflagged.query(api.users.current, {}))?.email).toBeNull();
+    const rows = await t.run((ctx) => ctx.db.query("users").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.email).toBeUndefined();
+  });
+
+  it("drops a too-long verified email instead of shortening it", async () => {
+    const t = convexTest(schema, modules);
+    const domain = "@example.com";
+    const longest = "a".repeat(254 - domain.length) + domain;
+    const asAlice = t.withIdentity({ ...alice, email: ` ${longest} ` });
+    await asAlice.mutation(api.users.ensureCurrent, {});
+    expect((await asAlice.query(api.users.current, {}))?.email).toBe(longest);
+
+    const tooLong = t.withIdentity({ ...alice, email: `a${longest}` });
+    await tooLong.mutation(api.users.ensureCurrent, {});
+    expect((await tooLong.query(api.users.current, {}))?.email).toBeNull();
+  });
+
   it("ignores an unverified email and hides disabled accounts", async () => {
     const t = convexTest(schema, modules);
     const asEve = t.withIdentity({

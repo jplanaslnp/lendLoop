@@ -9,13 +9,12 @@ LendLoop is a neighbourhood tool-sharing web application. Neighbours can list to
 - Next.js 16 (App Router) + React + TypeScript
 - Clerk for authentication and identity
 - Convex for database, backend functions and reactive application data
-- n8n for notification and overdue-reminder workflows
+- n8n Community Edition, self-hosted via Docker on a VPS, for notification and overdue-reminder workflows (n8n Cloud is not used)
 - Tailwind CSS for styling
 - Vercel (recommended) for the Next.js deployment
 - Convex Cloud for the backend deployment
-- n8n Cloud or self-hosted Docker deployment for automation
 
-See `docs/03_TECH_STACK.md` and `docs/04_ARCHITECTURE.md`.
+See `docs/03_TECH_STACK.md`, `docs/04_ARCHITECTURE.md` and, for n8n hosting (Docker Compose, PostgreSQL for n8n's own data, HTTPS, HMAC, backups), `docs/17_N8N_SELF_HOSTING.md`. Self-hosting avoids any n8n Cloud trial or subscription; the VPS, domain, backup storage and any email delivery service still have their own costs.
 
 ## Documentation
 The `docs/` directory is the project specification and development guide. Start with `CLAUDE.md`, then read `docs/13_DEVELOPMENT_PLAN.md` to understand the implementation phases.
@@ -94,10 +93,11 @@ Expected local services:
 1. Next.js development server.
 2. Convex development deployment (`npx convex dev`).
 3. Clerk development application.
-4. n8n local Docker instance when implementing automation (see `docs/11_AUTOMATION_N8N.md`).
+
+n8n isn't a required local service. A self-hosted development/demo instance runs on a VPS, connected to Convex development. It's only used for **mock** notifications. Convex sends real email to genuine development members without n8n (`docs/18_EMAIL_AND_PRIVACY.md`). There is no production instance. Local Docker Compose is optional, for offline workflow editing. See "Current status" in `docs/17_N8N_SELF_HOSTING.md`.
 
 ## Project status
 The repository is expected to be built phase by phase. Do not claim a feature is implemented until it exists in code and its tests pass.
 
 ## Production note
-Before production, configure separate development and production Clerk/Convex/n8n environments, domain restrictions, backups/retention policies, monitoring, webhook authentication, rate limiting and tested recovery procedures. See `docs/15_ENVIRONMENT_AND_DEPLOYMENT.md` and `docs/16_PRODUCTION_CHECKLIST.md`.
+Before production, configure separate development and production Clerk/Convex/n8n environments (n8n self-hosted on a VPS, see `docs/17_N8N_SELF_HOSTING.md`), domain restrictions, backups/retention policies, monitoring, webhook authentication, rate limiting and tested recovery procedures. See `docs/15_ENVIRONMENT_AND_DEPLOYMENT.md` and `docs/16_PRODUCTION_CHECKLIST.md`.

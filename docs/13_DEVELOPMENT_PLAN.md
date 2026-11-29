@@ -236,10 +236,18 @@ STOP.
 
 # PHASE 10 — Automation foundation and request notifications
 
+**Status:** closed for development on 2026-11-30, with open items (`docs/DECISIONS.md`, Phase 10).
+
 ## Goal
-Connect Convex events to n8n reliably.
+Connect Convex events to a self-hosted n8n reliably.
 
 ## Scope
+- Already provisioned: the development/demo n8n instance on the VPS (see "Current status" in `docs/17_N8N_SELF_HOSTING.md`). See `docs/DECISIONS.md` (Phase 10) for what is done.
+- Server hardening, backup improvements and outside monitoring are postponed. They don't block the development mock connection, but they're required before production or real data (`docs/DECISIONS.md`, Phase 10).
+- Workflows read the HMAC and JWT secrets from n8n credentials. The HMAC, replay and saved-run checks passed on the development instance. n8n's database, logs and backups weren't checked (`n8n/README.md`).
+- Bring the runtime definition into the repository, sanitized: `n8n/docker-compose.yml` (n8n + PostgreSQL for n8n persistence + HTTPS reverse proxy for the VPS), persistent volumes, `restart: unless-stopped`, health checks, `n8n/.env.example` with names only, and `n8n/README.md`, per `docs/17_N8N_SELF_HOSTING.md`. No n8n Cloud.
+- Connect only the development/demo instance, and only to the Convex dev deployment. It stays separate from production; see `docs/17_N8N_SELF_HOSTING.md`, "Development and production separation".
+- Real email through Resend, added to this phase on 2026-11-30: sent directly by Convex to genuine members in development (`docs/18_EMAIL_AND_PRIVACY.md`).
 - Outbox/event records.
 - Signed Convex-to-n8n webhook.
 - HMAC verification in n8n.
@@ -250,7 +258,7 @@ Connect Convex events to n8n reliably.
 - Sanitized workflow export.
 
 ## Deliver
-Request events trigger a visible, secure, retryable n8n workflow.
+Request events trigger a visible, secure, retryable workflow on the development/demo n8n instance. Creating the production n8n instance is a separate, explicitly approved step.
 
 STOP.
 
@@ -263,7 +271,7 @@ Send daily reminders for overdue loans.
 
 ## Scope
 - Protected Convex HTTP endpoint to fetch eligible overdue loans.
-- n8n daily schedule.
+- Daily Schedule Trigger on the self-hosted n8n instance (timezone set with `GENERIC_TIMEZONE`/`TZ` in the Compose environment).
 - Reminder deduplication key.
 - Send reminder to borrower.
 - Protected idempotent write-back.
@@ -290,7 +298,7 @@ Prepare the repository for evaluation and a production discussion.
 - Accessibility and responsive checks.
 - Remove demo-only shortcuts.
 - Export n8n JSON without secrets.
-- Docker Compose for local n8n.
+- Docker Compose for self-hosted n8n on the VPS (local use is optional), with the backup and recovery procedure documented and rehearsed (`docs/17_N8N_SELF_HOSTING.md`).
 - Complete README and environment documentation.
 - Production-readiness note.
 - GitHub repository clean-up.

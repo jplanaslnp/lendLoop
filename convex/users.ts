@@ -28,7 +28,7 @@ const currentUserDto = v.object({
   createdAt: v.number(),
 });
 
-/** Name/email from the token, trimmed and length-limited. */
+/** Name (trimmed and shortened) and verified email from the token. */
 export function profileFromIdentity(identity: UserIdentity): {
   name: string;
   email: string | undefined;
@@ -40,10 +40,14 @@ export function profileFromIdentity(identity: UserIdentity): {
     0,
     NAME_MAX,
   );
-  // Only keep an email Clerk has verified.
+  // Only keep an email Clerk explicitly says is verified. A missing
+  // `email_verified` claim doesn't count, and on the next sync it clears any
+  // stored address. A too-long address is dropped, never shortened:
+  // shortening could turn it into someone else's.
+  const claimed = identity.email?.trim().toLowerCase();
   const email =
-    identity.email && identity.emailVerified !== false
-      ? identity.email.trim().toLowerCase().slice(0, EMAIL_MAX)
+    claimed && claimed.length <= EMAIL_MAX && identity.emailVerified === true
+      ? claimed
       : undefined;
   return { name, email };
 }

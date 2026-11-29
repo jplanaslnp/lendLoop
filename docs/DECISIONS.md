@@ -9,7 +9,7 @@ Record decisions that affect product behavior, schema, security or architecture.
 - Next.js 16 stable / App Router / React / TypeScript.
 - Clerk authentication.
 - Convex database and backend.
-- n8n automation.
+- n8n automation: n8n Community Edition, self-hosted via Docker on a VPS (n8n Cloud not allowed; see "Architecture decision: n8n self-hosted with Docker").
 - Roles: `user` and `admin`.
 - Standard user can lend and borrow.
 - Trusted Lender is an admin-controlled flag, not a role.
@@ -24,7 +24,7 @@ Record decisions that affect product behavior, schema, security or architecture.
 - [x] (Phase 7: yes; only approved/active loans hold dates) Confirm pending requests may overlap.
 - [x] (Phase 8: borrower cancels pending/approved/ready; owner cancels approved/ready; no cancelling after pickup; extensions out of scope) Confirm cancellation and extension policies.
 - [ ] Confirm exact owner details shown to borrower and at what status.
-- [ ] Confirm notification channel for evaluation (mock, email, Slack or Discord).
+- [x] (Phase 10: mock only. Resend is approved only to evaluate in development, and no email can be sent) Confirm notification channel for evaluation (mock, email, Slack or Discord).
 - [x] (Phase 9: yes, `/admin`) Confirm whether admins need a dedicated dashboard in the evaluation.
 
 ## Pending decisions found in the design audit (to resolve before Phase 2)
@@ -72,7 +72,7 @@ Decisions taken while wiring the approved modal to Clerk (`@clerk/nextjs` 7, cus
 - [ ] The Terms/Privacy checkbox is required by the form, but Clerk's legal-consent setting is off, so acceptance is not recorded. Enable it in Clerk (and pass `legalAccepted`) or record consent in Convex.
 
 ## Notes from Phase 4 (Convex backend and identity bridge)
-- Convex dev deployment `gallant-opossum-232` (project `lendloop`, region ap-southeast-2) is linked through `npx convex dev`. `convex/_generated/` is committed, as Convex recommends.
+- The Convex dev deployment is linked through `npx convex dev` (its name and region are left out because this repository is public). `convex/_generated/` is committed, as Convex recommends.
 - Identity: Clerk's Convex integration (native, not a JWT template) issues session tokens with `aud: "convex"`; `convex/auth.config.ts` accepts only the Clerk issuer in the deployment variable `CLERK_JWT_ISSUER_DOMAIN`. Functions identify callers with `ctx.auth.getUserIdentity().subject` (stored as `users.clerkId`) and accept no user IDs, roles or emails from clients.
 - Profiles are created/refreshed by `users.ensureCurrent` after sign-in (`ProfileSync`). New profiles are always `role: "user"`, `isTrustedLender: false`; admin assignment stays a manual operator step (dashboard) until an audited admin function exists.
 - Every table and index from docs/05 exists; only `users` is written in Phase 4. `borrowRequests.endDate` semantics (inclusive vs. half-open) remain the open decision recorded under docs/06.
@@ -232,5 +232,74 @@ Known limitations (Phase 9):
 - Statistics count index ranges with `collect()`, so cost grows with the number of matching rows (fine at evaluation scale; the Convex aggregate component would be the next step and needs approval as a dependency).
 - Loan and member searches return at most about 100 results without pagination; plain lists are paginated.
 - Admin sessions use the same Clerk session as members; MFA for admins (docs/10) is a Clerk setting not changed in this phase.
-- `tests/e2e/admin.spec.ts` needs a third Clerk test user with the admin role on dev; until `E2E_CLERK_ADMIN_*` is set, its two tests are skipped.
+- `tests/e2e/admin.spec.ts` needs a third Clerk development test user (`+clerk_test` email) with the admin role on dev, given with the internal `admin:setRole`; without `E2E_CLERK_ADMIN_*` its two tests are skipped. Verified on 2026-11-29: both admin tests passed on desktop and mobile, and the full Playwright suite passed 34/34 with nothing skipped (members are still refused `/admin`; Phase 7 and Phase 8 tests stayed green).
 
+
+## Architecture decision: n8n self-hosted with Docker (2026-11-29, before Phase 10)
+- **Decision:** n8n MUST be n8n Community Edition, self-hosted with Docker and Docker Compose on a VPS. n8n Cloud is not allowed in any environment. This replaces the earlier "n8n (self-hosted via Docker or n8n Cloud)" option and "n8n Cloud for simplest operations" recommendation.
+- **Cost:** the architecture must not depend on an n8n Cloud trial (for example the 14-day trial) or a recurring n8n Cloud subscription. The VPS, domain, off-site backup storage and any external email/notification delivery service still have their own costs.
+- **Stack:** Next.js (App Router), Clerk for authentication, Convex for data and backend logic, n8n Community Edition self-hosted via Docker on a VPS for workflow automation, TypeScript.
+- **Source of truth:** Convex remains the only source of truth for LendLoop application data. n8n holds only its own workflows, encrypted credentials and execution history; Convex must keep undelivered events in its outbox (built in Phase 10; see below), so n8n downtime may delay notifications but must never lose events or application data.
+- **Persistence (decided; a PostgreSQL container runs on the development/demo instance, see the infrastructure status below):** n8n uses PostgreSQL (`DB_TYPE=postgresdb`) in its own container on every server instance (development/demo and production). Local n8n is optional; when used, it runs the same Compose definition with PostgreSQL, and SQLite is acceptable only for throwaway local experiments. Reasons: n8n's recommended production database, safer under concurrent executions, consistent online backups with `pg_dump`, independent of n8n container upgrades. It is part of the n8n deployment, never an application database, so the "no separate PostgreSQL for the MVP" rule (application data) still holds.
+- **Infrastructure requirements:** every image (n8n, PostgreSQL, proxy) pinned to an exact version; persistent volumes (`n8n_data`, `postgres_data`, proxy certificates); HTTPS through a reverse proxy with automatic certificates; only ports 80/443 public, n8n and PostgreSQL on the internal Docker network; editor restricted, only webhook paths public; HMAC-signed requests in both directions with separate secrets; `restart: unless-stopped`; health checks (`pg_isready`, n8n `/healthz`) plus an external uptime check; server-side `.env` (mode 600, never committed) and `N8N_ENCRYPTION_KEY` backed up separately; daily off-VPS backups and a rehearsed restore; sanitized workflow JSON exports in `n8n/workflows/`. Full specification: `docs/17_N8N_SELF_HOSTING.md`.
+- **Secrets in workflows:** Community Edition has no Variables or external-secrets feature, so the original plan was for workflows to read HMAC secrets from the container environment (`$env`). **Reopened on 2026-11-29:** the instance runs n8n 2.x, which blocks environment access from the Code node by default and recommends credentials for sensitive data. **Decided in Phase 10:** n8n credentials (`docs/17_N8N_SELF_HOSTING.md`, "HMAC secrets in n8n 2.x"); they were tested on the development instance. Exported JSON never contains secret values. Provider credentials are n8n credentials.
+- **Development connectivity (decided 2026-11-29):** the Convex dev deployment runs in the cloud and can't reach a `localhost` n8n, so development uses a dedicated development n8n instance on the VPS, as an isolated Compose project with its own subdomain, separate from production. No HTTPS tunnel. Local Docker Compose remains available for offline workflow editing only. The VPS and the development/demo instance have since been provisioned (see the infrastructure status below). The production instance still needs separate approval, and whether it runs on its own VPS or this one is undecided.
+- **Dev/production separation:** development and production n8n never share workflows, credentials, secrets, databases, volumes, encryption keys or webhook endpoints. The development instance talks only to the Convex dev deployment and production only to the Convex production deployment. Workflows are promoted from development to production only through the reviewed exports in `n8n/workflows/`. Details: `docs/17_N8N_SELF_HOSTING.md` ("Development and production separation").
+- **Not done by this decision:** when it was recorded, no application code changed, nothing was deployed, no VPS was created, production was untouched and no dependency was added. The VPS came later; see below.
+
+## Infrastructure status: n8n development/demo instance (recorded 2026-11-29)
+- **Provisioned and verified manually by the project owner:** an Ubuntu LTS VPS running n8n Community Edition 2.x, PostgreSQL and Caddy with Docker Compose, on its own HTTPS subdomain. Identifying details are left out because this repository is public; they must be kept in private operations notes.
+- **Scope:** development/demo only. It's connected to Convex development in mock mode (Phase 10), and it must never become the production instance.
+- **Still open:** backups and a tested restore, checking n8n's database, logs and backups for request data, outside monitoring, and everything for production.
+- **Reference:** `docs/17_N8N_SELF_HOSTING.md` contains the target specification and, under "Current status", a generalized summary of the setup. It isn't a complete record of the server. Additional security verification is pending.
+
+## Notes from Phase 10 (notification outbox and mock delivery)
+**Status (2026-11-30):** The development n8n instance is only used in **mock mode**. Its main workflow is published, and the error handler is unpublished and unlinked. **On 2026-11-30, the project owner authorized real email to genuine members in development, sent by Convex without n8n. It's on.** Its design, status, operations and GDPR review are in `docs/18_EMAIL_AND_PRIVACY.md`. Nothing is configured in production.
+
+Approved decisions:
+- **Convex decides everything:** claims, retries, recipients, wording and duplicates. In mock mode only, n8n checks requests, runs the mock step and reports the result.
+- **Outbox:** one row per notification, saved with its history event in the same transaction. There is no backfill. Events for changes made before `AUTOMATION_START_AT` are never processed. Set that time once; don't move it earlier or reset it after a pause.
+- **Notifications:** 11 kinds. Overdue notices wait for Phase 11, and telling owners about admin removals needs its own design. A notice is skipped only if the recipient has acted since, the request was declined or cancelled, or the loan has moved on and the notice is more than 10 minutes old (`docs/18_EMAIL_AND_PRIVACY.md`). Content is limited to the item name, dates, status and a fixed link. Item names that look like links are replaced, because email apps could turn them into phishing links.
+- **Real email (added on 2026-11-30):** mock is the default and the fallback. `resend` mode works only in development, for events after `EMAIL_START_AT`. `EMAIL_AUDIENCE` limits it to listed test addresses (the default) or opens it to genuine members. Any other mode, environment or incomplete setting turns delivery off. Convex sends the email and never contacts n8n. This replaced "mock only".
+- **Delivery:** one shared wake-up, with an hourly backup and no job per event. It replaced a one-minute cron that made up to 86,400 idle calls a month, or 43,200 even while delivery was off. It locks up to 10 events for 10 minutes, and sends 5 at a time with a 10-second limit. Only `202` is accepted, and redirects aren't followed.
+- **Retries:** about 1 min, 5 min, 15 min, 1 h and 3 h, then every 6 h, with up to 20 attempts. The limit is 72 hours if unclaimed, or 23 hours after the first claim. Setup errors wait about 6 hours or until `automation:retrySetupErrors`. **An event that may have been sent is retried automatically with the same content**, within these limits. For real email, the same idempotency key lets Resend block duplicates. If it's still unclear, it ends as `failed / UNCERTAIN`, never `skipped`. After a pause of more than 72 hours, unclaimed events expire; clear them with `automation:acknowledgeExpired`.
+- **Security:** HMAC over the exact raw body in both directions with different secrets, plus a JWT that expires after 5 minutes for n8n (it replaced a fixed token, which n8n might store). Four different secrets are required. Claims work once per attempt.
+- **Operators:** `automation:status`, `acknowledge`, `acknowledgeExpired`, `cancel`, `replay`, `retrySetupErrors` and `closeBacklog` are internal, so they need deploy access.
+- **Health:** unfinished events are reported after 30 minutes even while they wait for a retry, along with stuck locks, setup errors, open failures and recent email problems. Cleanup runs daily, with 90-day retention. It also deletes 90-day-old pending events that were never claimed.
+- **Verified emails only:** an email is stored only when Clerk's token says `email_verified` is true. A too-long address is dropped, never shortened.
+
+Checked on the real Convex development runtime, with temporary fake data, code and secrets (all removed afterwards):
+- The real one-minute cron completed signed mock deliveries (token, HMAC, claim and result) against a fake n8n.
+- Redirects weren't followed, and requests stopped after about 10 seconds.
+- Parallel batches, claims and results each took effect once. Bad, stale, replayed, changed and oversized requests were refused.
+- The public API refused every internal function, and Convex's generated types match the repository.
+
+Checked with the real n8n instance and fake data:
+- **Security:** 34 of 34 checks passed on a temporary workflow, and 6 of 6 on the published one. They covered the JWT, HMAC over raw bytes, strict fields and timestamps. n8n accepts a repeated valid request, but Convex allows only one claim: five identical requests gave one claim and one result.
+- **Delivery:** all 11 kinds were delivered in mock mode by the real one-minute cron (later replaced), and outdated notices were skipped. No content was left afterwards.
+- **Failures and recovery:** pause and resume, a wrong webhook address, n8n being unreachable, a result lost after a claim, and `TEMPORARY`, `UNKNOWN` and `REJECTED` results. n8n itself reported `SENT` and `TEMPORARY`; the other two were sent as signed test requests. In the outage and lost-result tests, the 10-minute lock was ended early. Two other events recovered after their real 10-minute locks expired. Acknowledge, cancel and replay were checked too, and health changed between 503 and 200 as expected.
+- **Real app:** Playwright passed 34 of 34 with mock delivery on. Its 18 notifications ended as 6 sent (mock) and 12 skipped as outdated, with no email addresses or content left.
+- **Saved runs:** n8n listed none, including after refused requests and claims. Its database, server logs and backups **weren't checked**.
+- **Lesson:** pasting a workflow into n8n drops its settings, so n8n would save run data by default. Set the save options and timeout by hand, and check them **before publishing** (`n8n/README.md`).
+
+**Phase 10 closed for development (project owner, 2026-11-30), with these items open.** None of them is done:
+- **Inbox placement:** Gmail put the emails in spam. The localhost link and hidden text were removed, and Resend's only warning is gone, but nobody has confirmed that emails now reach the inbox.
+- **Hosting:** emails have no link until the app has a public HTTPS address, ideally on the sending domain.
+- **Privacy:** the notice and the other open GDPR items in `docs/18_EMAIL_AND_PRIVACY.md`. They already matter, because real members in development get emails.
+- **Live tests:** bounces, complaints and suppressions.
+- **Operations:** outside monitoring, and somewhere for replies to go.
+- **n8n:** the postponed server work (needed before it's used with real data), and the sanitized Docker, proxy and `n8n/.env.example` files.
+- **Production:** everything. It needs separate approval.
+
+**Privacy decision (project owner, 2026-11-29):** for **development mock tests only**, n8n may temporarily store expiring JWTs, HMAC signatures and event IDs in its development database. n8n can keep them until its next cleanup, or longer after a crash or in a backup, and workflow settings can't prevent it. Conditions:
+- Fake data only: no personal data or real email addresses.
+- No production use. No real email delivery, except the tests allowed below.
+- No reusable secrets in run data, logs or backups.
+- The shortest safe retention. All four settings that save run data stay off. Changing server settings needs separate approval.
+- Replay protection and one-time claims must be verified. Both were, on Convex development and with the real n8n.
+- **Extended on 2026-11-30:** the same temporary storage (event IDs and expiring signatures only) is allowed for development email tests sent only to the project owner's own address. n8n never stores addresses, content or personal data, the data is kept for as short a time as possible, and mode goes back to `mock` after the tests.
+- No other security requirement is relaxed. Delivery stayed off until the JWT, HMAC, replay and saved-run tests passed on n8n.
+
+**Scope decision (project owner, 2026-11-29):** Phase 10 is about working mock notifications. SSH hardening, Docker limits, VPS changes, outside monitoring, backup improvements, production preparation and real email are **postponed**. They don't block the development mock connection, but they haven't been verified, and they're required before production or real data.
+
+Also open: sanitized Docker Compose and proxy files, outside monitoring, and the privacy and production items in `docs/18_EMAIL_AND_PRIVACY.md`.

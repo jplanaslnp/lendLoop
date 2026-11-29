@@ -1,0 +1,581 @@
+{
+  "name": "LendLoop request notification (mock)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "node-01",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "REPLACE_WITH_LONG_RANDOM_PATH",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "node-02",
+      "name": "Expected Signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "type": "SHA256",
+        "dataPropertyName": "expected",
+        "encoding": "hex"
+      },
+      "notes": "Credential: Convex to n8n HMAC",
+      "notesInFlow": true
+    },
+    {
+      "id": "node-03",
+      "name": "Blind Expected",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [480, 0],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.expected }}",
+        "dataPropertyName": "expectedBlind",
+        "encoding": "hex"
+      },
+      "notes": "Credential: comparison key",
+      "notesInFlow": true
+    },
+    {
+      "id": "node-04",
+      "name": "Blind Received",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [720, 0],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ String($('Webhook').first().json.headers['x-lendloop-signature'] ?? '') }}",
+        "dataPropertyName": "receivedBlind",
+        "encoding": "hex"
+      },
+      "notes": "Credential: comparison key",
+      "notesInFlow": true
+    },
+    {
+      "id": "node-05",
+      "name": "Is Request Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [960, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check",
+              "leftValue": "={{ $json.expectedBlind === $json.receivedBlind && /^[0-9a-f]{64}$/.test(String($('Webhook').first().json.headers['x-lendloop-signature'] ?? '')) && Object.keys($('Webhook').first().json.body ?? []).length === 6 && $('Webhook').first().json.body.v === 1 && $('Webhook').first().json.body.environment === 'development' && $('Webhook').first().json.body.purpose === 'dispatch' && typeof $('Webhook').first().json.body.eventId === 'string' && /^[A-Za-z0-9_]{1,64}$/.test($('Webhook').first().json.body.eventId) && Number.isInteger($('Webhook').first().json.body.attempt) && $('Webhook').first().json.body.attempt >= 1 && $('Webhook').first().json.body.attempt <= 20 && Number.isSafeInteger($('Webhook').first().json.body.timestamp) && Math.abs(Date.now() - $('Webhook').first().json.body.timestamp) <= 300000 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-06",
+      "name": "Accept",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [1200, 0],
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "node-07",
+      "name": "Reject",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [0, 220],
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "node-08",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 220],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-environment",
+              "name": "environment",
+              "value": "development",
+              "type": "string"
+            },
+            {
+              "id": "field-claimUrl",
+              "name": "claimUrl",
+              "value": "https://REPLACE-WITH-CONVEX-DEV.invalid/automation/claim",
+              "type": "string"
+            },
+            {
+              "id": "field-resultUrl",
+              "name": "resultUrl",
+              "value": "https://REPLACE-WITH-CONVEX-DEV.invalid/automation/result",
+              "type": "string"
+            },
+            {
+              "id": "field-mockOutcome",
+              "name": "mockOutcome",
+              "value": "SENT",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "node-09",
+      "name": "Build Claim",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 220],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-claimBody",
+              "name": "claimBody",
+              "value": "={{ JSON.stringify({ v: 1, environment: $('Settings').first().json.environment, purpose: 'claim', eventId: $('Webhook').first().json.body.eventId, attempt: $('Webhook').first().json.body.attempt, timestamp: Date.now() }) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "node-10",
+      "name": "Sign Claim",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [720, 220],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.claimBody }}",
+        "dataPropertyName": "claimSignature",
+        "encoding": "hex"
+      },
+      "notes": "Credential: n8n to Convex HMAC",
+      "notesInFlow": true
+    },
+    {
+      "id": "node-11",
+      "name": "Send Claim",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 220],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.claimUrl }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.claimSignature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.claimBody }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "id": "node-12",
+      "name": "Is Mock Allowed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1200, 220],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check",
+              "leftValue": "={{ $json.statusCode === 200 && $json.body?.result === 'mock' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-13",
+      "name": "Mock Step",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [0, 440],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-outcome",
+              "name": "outcome",
+              "value": "={{ $('Settings').first().json.mockOutcome }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "notes": "Sends nothing",
+      "notesInFlow": true
+    },
+    {
+      "id": "node-14",
+      "name": "Build Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [240, 440],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-resultBody",
+              "name": "resultBody",
+              "value": "={{ JSON.stringify({ v: 1, environment: $('Settings').first().json.environment, purpose: 'result', eventId: $('Webhook').first().json.body.eventId, attempt: $('Webhook').first().json.body.attempt, timestamp: Date.now(), outcome: $json.outcome }) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "node-15",
+      "name": "Sign Result",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [480, 440],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.resultBody }}",
+        "dataPropertyName": "resultSignature",
+        "encoding": "hex"
+      },
+      "notes": "Credential: n8n to Convex HMAC",
+      "notesInFlow": true
+    },
+    {
+      "id": "node-16",
+      "name": "Send Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 440],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.resultUrl }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.resultSignature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.resultBody }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "id": "node-17",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [960, 440],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Expected Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expected Signature": {
+      "main": [
+        [
+          {
+            "node": "Blind Expected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blind Expected": {
+      "main": [
+        [
+          {
+            "node": "Blind Received",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blind Received": {
+      "main": [
+        [
+          {
+            "node": "Is Request Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Valid": {
+      "main": [
+        [
+          {
+            "node": "Accept",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Build Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Claim": {
+      "main": [
+        [
+          {
+            "node": "Sign Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Claim": {
+      "main": [
+        [
+          {
+            "node": "Send Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Claim": {
+      "main": [
+        [
+          {
+            "node": "Is Mock Allowed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Mock Allowed": {
+      "main": [
+        [
+          {
+            "node": "Mock Step",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Step": {
+      "main": [
+        [
+          {
+            "node": "Build Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Result": {
+      "main": [
+        [
+          {
+            "node": "Sign Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Result": {
+      "main": [
+        [
+          {
+            "node": "Send Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Result": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 300,
+    "availableInMCP": false
+  }
+}

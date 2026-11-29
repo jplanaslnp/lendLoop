@@ -1,5 +1,10 @@
 # 11 — n8n Automation Architecture
 
+## Hosting
+n8n Community Edition, self-hosted with Docker on a VPS. n8n Cloud is not allowed. Infrastructure (Docker Compose, PostgreSQL for n8n persistence, HTTPS, webhook exposure, restart policy, health checks, secrets, backup and recovery) is specified in `docs/17_N8N_SELF_HOSTING.md`.
+
+**Status:** the Convex side of Phase 10 is running on Convex **development** and now sends **real email to genuine members, directly from Convex without n8n** (`docs/18_EMAIL_AND_PRIVACY.md`). The flow below is the **mock mode** fallback. It was tested with fake data, including failures, retries and recovery. Nothing is configured in production. See `n8n/README.md` and `docs/DECISIONS.md` (Phase 10). Overdue reminders (Workflow B) are Phase 11.
+
 ## Principles
 - Convex is the source of truth.
 - n8n orchestrates external side effects only.
@@ -13,28 +18,26 @@
 ### Trigger
 A borrow request is created or changes status in Convex.
 
-### Recommended flow
-1. Convex mutation updates the request and creates an `automationEvents` outbox record in the same transaction.
-2. A Convex dispatcher/action sends a signed HTTP POST to an n8n Webhook.
-3. n8n verifies HMAC signature and timestamp.
-4. n8n validates event schema and deduplicates by `eventId`.
-5. n8n resolves notification recipient/channel.
-6. Send email, Slack, Discord or log a mock notification.
-7. n8n calls a protected Convex write-back endpoint with event ID, result and provider reference (if any).
-8. Convex marks event sent/failed idempotently.
+### Flow
+1. `convex/lib/history.ts` saves the status change, its history event and its `automationEvents` row in one transaction.
+2. One shared wake-up, about 1 second later, runs `automation:processBatch`. It locks up to 10 due events, schedules one `automationSender:run` for the whole batch and sets the next wake-up. The sender makes one signed request to n8n per event (5 at a time, 10 seconds each). There's never one job per event, and an hourly cron is only a backup.
+3. n8n checks a short-lived access token (JWT), the HMAC over the exact raw body, and the exact fields, environment, purpose and timestamp. It answers `202`, which only means it received the request.
+4. n8n sends a signed **claim** to Convex. Convex allows each attempt once, after checking the request, its history, listing, status and recipient again. It answers `mock` or `stop`, never with content or personal data. In real-email mode, n8n is never contacted and its claims are refused.
+5. n8n runs the mock step and sends a signed **result**: `SENT`, `TEMPORARY`, `REJECTED` or `UNKNOWN`.
+6. Convex decides about retries, duplicates, outdated notices and unclear results. n8n holds no business rules and never retries by itself.
 
-### Minimal payload example
+### Request body
 ```json
 {
-  "eventId": "stable-unique-event-id",
-  "eventType": "borrow_request_status_changed",
-  "occurredAt": "ISO-8601 timestamp",
-  "requestId": "Convex document ID",
-  "recipientUserId": "internal user ID",
-  "status": "approved"
+  "v": 1,
+  "environment": "development",
+  "purpose": "dispatch",
+  "eventId": "Convex document ID",
+  "attempt": 1,
+  "timestamp": 1764579600000
 }
 ```
-Do not include address, password, Clerk tokens or unnecessary profile data.
+Claims use the same fields with `purpose: "claim"`. Results use `purpose: "result"` and add `outcome`. No recipient, status, names or content is sent.
 
 ## Workflow B — Daily overdue reminders
 
@@ -60,13 +63,9 @@ Before sending, check whether that reminder key is already marked sent. Write-ba
 ## HMAC contract
 Agree one canonical signing format and implement the same algorithm in both systems.
 
-Recommended headers:
-- `X-LendLoop-Timestamp`
-- `X-LendLoop-Event-Id`
-- `X-LendLoop-Signature`
-
-Recommended signature:
-`hex(HMAC-SHA256(secret, timestamp + "." + rawRequestBody))`
+Agreed format (tested with the development n8n; test it again after n8n updates):
+- `X-LendLoop-Signature`: lowercase hex HMAC-SHA256 over the **exact raw body**. The timestamp, event ID, purpose and environment are inside the body, so they are signed too. The key is the secret's UTF-8 bytes.
+- Convex to n8n only: `Authorization: Bearer <JWT>` (HS256, valid for 5 minutes). It lets n8n refuse unknown callers before a run starts, and doesn't replace the HMAC. The JWT secret itself is never sent.
 
 Requirements:
 - Verify raw body bytes/text exactly as signed.
@@ -74,7 +73,7 @@ Requirements:
 - Reject missing headers, malformed signatures and stale timestamps.
 - Use separate secrets for each direction or endpoint where practical.
 - Add replay/idempotency protection using event ID.
-- Never store secret in workflow JSON.
+- Never store secret in workflow JSON. n8n reads them from encrypted credentials (JWT Auth and Crypto), never from `$env`. See "HMAC secrets in n8n 2.x" in `docs/17_N8N_SELF_HOSTING.md`.
 
 ## Failure handling
 - Configure retry with bounded attempts and backoff.
@@ -97,8 +96,8 @@ Before committing exports:
 - remove environment-specific URLs where possible or replace with documented placeholders;
 - verify no tokens or personal data remain.
 
-## Local development
-Provide Docker Compose for n8n during the automation phase. Persist n8n data in a local volume. Protect the editor with local credentials and do not expose it publicly without TLS and authentication.
+## Runtime environments
+Development uses the development/demo instance on the VPS, and production will be a separate, isolated instance. Local Docker Compose is optional, for offline workflow editing. During the automation phase, add a sanitized Docker Compose definition to the repository (`n8n/docker-compose.yml`, n8n + PostgreSQL, plus the HTTPS reverse proxy for a VPS), with persistent volumes, `restart: unless-stopped` and health checks. The editor is never a public surface: protect it with the n8n owner account and restrict it further on the VPS (IP allow-list, SSH tunnel or VPN). Only the webhook paths are publicly reachable, over HTTPS. If n8n is run locally, keep its data in a local volume, protect the editor with local-only credentials, and never expose it publicly without TLS and authentication. Details and the backup/recovery procedure: `docs/17_N8N_SELF_HOSTING.md`.
 
 ## Bonus UI
 If time permits, show recent automation activity on loan details (e.g. “Reminder sent 2 days ago”) using Convex records, not direct n8n API calls from the browser.

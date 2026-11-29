@@ -42,6 +42,7 @@ The logged-out listing query must return only the approved public fields (tool n
 - Do not send email, address or profile data to n8n unless strictly required by the notification channel.
 - Use stable internal IDs in automation payloads and fetch additional allowed data server-side when necessary.
 - Avoid logging full payloads, emails, addresses or tokens.
+- Real email: Convex asks Clerk for the verified address right before sending, and n8n isn't involved. Privacy review: `docs/18_EMAIL_AND_PRIVACY.md`.
 
 ## Admin audit
 Audit:

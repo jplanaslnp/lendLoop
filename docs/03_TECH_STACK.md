@@ -8,10 +8,10 @@
 - Tailwind CSS, matching the approved design.
 - Clerk for authentication and session management.
 - Convex for database, server functions, reactive queries and HTTP actions.
-- n8n for external notification and overdue-reminder orchestration.
+- n8n Community Edition, self-hosted via Docker on a VPS, for external notification and overdue-reminder orchestration.
 - Vercel recommended for hosting Next.js.
 - Convex Cloud for hosted backend/database.
-- n8n Cloud or Docker Compose for workflow runtime.
+- Docker and Docker Compose for the n8n runtime (n8n + PostgreSQL for n8n's own data + HTTPS reverse proxy) on the VPS. Running n8n locally is optional, and only for offline workflow editing and experiments. n8n Cloud is not allowed. See `docs/17_N8N_SELF_HOSTING.md`.
 
 ## Version policy
 At project bootstrap, check the latest stable patch versions compatible with one another. Use stable releases only; do not use canary, nightly or experimental packages in the main application. Pin versions through the lockfile. Upgrade deliberately with tests.
@@ -39,7 +39,7 @@ Responsibilities:
 - HTTP endpoints for n8n integration.
 - Automation event and idempotency records.
 
-Convex is both a database and backend platform. A separate PostgreSQL database is not required for this MVP.
+Convex is both a database and backend platform. A separate PostgreSQL database for application data is not required for this MVP. (The PostgreSQL instance that n8n uses for its own workflows, credentials and executions is part of the n8n deployment and never holds LendLoop application data; see `docs/17_N8N_SELF_HOSTING.md`.)
 
 ## n8n
 Responsibilities:
@@ -51,6 +51,8 @@ Responsibilities:
 - Surface failed executions through error workflow/alerts.
 
 n8n is not the source of truth for listing or loan state.
+
+Hosting: n8n Community Edition only, self-hosted with Docker Compose on a VPS (PostgreSQL for n8n persistence, HTTPS via a reverse proxy, automatic restart, health checks, backups). n8n Cloud, its trial and its subscription are not used. Paid-only n8n features (Variables, external secrets, Git source control, SSO, log streaming) are not available and must not be relied on. See `docs/17_N8N_SELF_HOSTING.md`.
 
 ## Forms and validation
 Recommended:
@@ -81,7 +83,8 @@ For MVP:
 Sentry may be added before production if needed; avoid adding analytics or collecting unnecessary personal data by default.
 
 ## Not selected
-- No separate PostgreSQL/Supabase database for the MVP.
+- No separate PostgreSQL/Supabase database for application data in the MVP (n8n's internal PostgreSQL is not an application database).
+- No n8n Cloud (trial or subscription).
 - No Redux unless a real client-state requirement emerges.
 - No custom authentication implementation.
 - No direct browser-to-n8n calls.

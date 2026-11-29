@@ -62,22 +62,26 @@ Indexes:
 The final schema should avoid trusting duplicated `ownerId`: derive it from the listing during creation and validate consistency on every relevant mutation.
 
 ## `automationEvents`
-Outbox and notification activity.
-- `eventKey: string` (unique logical idempotency key)
-- `eventType: "borrow_request_created" | "borrow_request_status_changed" | "overdue_reminder"`
-- `requestId: Id<"borrowRequests">`
-- `recipientUserId: Id<"users">`
-- `status: "pending" | "processing" | "sent" | "failed"`
-- `attemptCount: number`
+Notification outbox (Phase 10). A row is added in the same transaction as its `requestEvents` row, or by an operator's replay. It holds IDs and delivery state only: no names, emails or message content.
+- `eventKey` (one per history event and recipient, plus one per replay)
+- `eventType: "borrow_request_created" | "borrow_request_status_changed" | "overdue_reminder"` (the last one is reserved; Phase 11 must use `automationReminders` or change this table)
+- `kind` (11 notification kinds), `requestId`, `requestEventId`, `recipientRole`, `recipientUserId`
+- `status: "pending" | "processing" | "sent" | "failed" | "skipped"` (`sent` means accepted by the mock step or Resend, not delivered to an inbox)
+- `attemptCount`, `nextAttemptAt?`, `leaseExpiresAt?`, `claimedAttempts?`, `firstClaimedAt?`, `mayHaveSent?`
+- `deliveryMode?: "mock" | "resend"` (set at the first claim), `providerMessageId?`, `deliveryStatus?`, `deliveryProblemAt?`, `sentAt?`, `finishedAt?`, `lastErrorCode?` (fixed codes only)
+- `acknowledgedAt?`, `operatorReason?`, `replayOf?`, `duplicateRiskAccepted?`
 - `createdAt`, `updatedAt`
-- `sentAt?`
-- `lastErrorCode?`
-- minimal non-sensitive metadata only.
 
-Indexes:
-- by eventKey
-- by status and createdAt
-- by request
+Indexes: by eventKey, by request, and by status with createdAt, nextAttemptAt, leaseExpiresAt, finishedAt, acknowledgedAt or lastErrorCode. Others cover real-email limits, delivery problems and expired failures. Missing numbers sort before every number, so date ranges need a lower bound.
+
+## `automationPayloads`
+The exact content frozen at an event's first claim: `eventId`, `subject`, `text`, `html`, `createdAt`. Only real email adds `from` and `to`. No public function or endpoint returns it, and it's deleted when the event ends. Index by event.
+
+## `automationWake`
+The one shared wake-up: `at` and `jobId`. At most one row.
+
+## `emailSuppressions`
+Addresses that must not be emailed: `addressHash` (a keyed hash, never the address), `reason` and `createdAt`. Index by addressHash.
 
 ## `automationReminders`
 Tracks overdue reminders per loan and scheduled reminder occurrence.

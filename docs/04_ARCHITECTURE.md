@@ -83,4 +83,4 @@ External network calls must not happen inside a database transaction. Use an out
 - Next.js app: Vercel.
 - Convex: separate development and production deployments.
 - Clerk: separate development and production instances/configurations.
-- n8n: local Docker for development; hosted or secured self-hosted instance for production.
+- n8n: n8n Community Edition, self-hosted with Docker Compose on a VPS, with isolated development and production instances. Only a development/demo instance exists, and it's connected only to Convex development, for mock mode. Convex sends real email without n8n (`docs/18_EMAIL_AND_PRIVACY.md`). The target setup for each instance is an HTTPS reverse proxy, PostgreSQL for n8n's own data, persistent volumes, automatic restart, health checks and backups. n8n Cloud is not used. See `docs/17_N8N_SELF_HOSTING.md`.

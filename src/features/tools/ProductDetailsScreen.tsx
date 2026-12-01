@@ -429,7 +429,7 @@ export function ProductDetailsScreen({
             className="flex h-[38px] items-center gap-2 rounded-full border border-solid border-[rgba(47,70,54,.08)] bg-surface pr-4 pl-3 text-sm font-semibold whitespace-nowrap text-forest hover:bg-white"
           >
             <Icon name="arrowLeft" size={16} strokeWidth={2.2} />
-            Back to Explore
+            Back
           </button>
           <h1 className="mt-[18px] mb-0 text-[44px] leading-[1.05] font-extrabold tracking-tightest text-forest">
             {tool.name}

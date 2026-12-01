@@ -49,6 +49,35 @@ export function RequestDetail({
     request.status,
   );
 
+  // Without a profile ID the account no longer exists: no profile link.
+  const personRow = (
+    <>
+      {person.avatar ? (
+        <span
+          className="block size-[52px] flex-none rounded-full bg-cover bg-center shadow-[0_2px_8px_-3px_rgba(47,70,54,.3)]"
+          style={{ backgroundImage: `url(${person.avatar})` }}
+        />
+      ) : (
+        <PersonAvatar name={person.name} imageUrl={null} size={52} />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-base font-bold text-forest">{person.name}</span>
+          <span className="rounded-full bg-lavender px-2 py-[3px] text-[11.5px] font-bold tracking-[.06em] text-primary uppercase">
+            {isOwner ? "Borrower" : "Owner"}
+          </span>
+        </div>
+        <div className="mt-[3px] text-sm text-ink-soft">{place}</div>
+        {person.profileId ? (
+          <div className="mt-1 text-[13.5px] font-bold text-primary">
+            View Profile
+          </div>
+        ) : null}
+      </div>
+      {person.profileId ? <Icon name="chevronRight" size={20} /> : null}
+    </>
+  );
+
   return (
     <section
       aria-label={`${itemName} request`}
@@ -87,34 +116,16 @@ export function RequestDetail({
         </div>
 
         <div className="border-b border-solid border-[rgba(47,70,54,.1)] py-4">
-          <Link
-            href={ROUTES.user(person.profileId)}
-            className="flex items-center gap-3.5 text-forest hover:text-forest"
-          >
-            {person.avatar ? (
-              <span
-                className="block size-[52px] flex-none rounded-full bg-cover bg-center shadow-[0_2px_8px_-3px_rgba(47,70,54,.3)]"
-                style={{ backgroundImage: `url(${person.avatar})` }}
-              />
-            ) : (
-              <PersonAvatar name={person.name} imageUrl={null} size={52} />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-bold text-forest">
-                  {person.name}
-                </span>
-                <span className="rounded-full bg-lavender px-2 py-[3px] text-[11.5px] font-bold tracking-[.06em] text-primary uppercase">
-                  {isOwner ? "Borrower" : "Owner"}
-                </span>
-              </div>
-              <div className="mt-[3px] text-sm text-ink-soft">{place}</div>
-              <div className="mt-1 text-[13.5px] font-bold text-primary">
-                View Profile
-              </div>
-            </div>
-            <Icon name="chevronRight" size={20} />
-          </Link>
+          {person.profileId ? (
+            <Link
+              href={ROUTES.user(person.profileId)}
+              className="flex items-center gap-3.5 text-forest hover:text-forest"
+            >
+              {personRow}
+            </Link>
+          ) : (
+            <div className="flex items-center gap-3.5">{personRow}</div>
+          )}
           {!isOwner ? (
             <div className="mt-3.5 overflow-hidden rounded-[14px] border border-solid border-[rgba(47,70,54,.08)] bg-white">
               <MapPreview circleSize={92} className="max-h-[150px] w-full" />

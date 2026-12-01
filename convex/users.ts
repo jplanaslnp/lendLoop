@@ -8,6 +8,7 @@ import {
   isClerkSubject,
   requireIdentity,
 } from "./lib/auth";
+import { newProfileCode } from "./lib/profileLinks";
 import { roleValidator } from "./schema";
 
 /**
@@ -72,8 +73,10 @@ export const current = query({
 
 /**
  * Creates the caller's profile on first use, or refreshes name/email from
- * the token. Role and trusted status are set to safe defaults on creation
- * and never changed here. Idempotent: repeated calls make no extra rows.
+ * the token. Also adds the profile link code if there isn't one yet; it
+ * never changes after that. Role and trusted status are set to safe
+ * defaults on creation and never changed here. Idempotent: repeated calls
+ * make no extra rows.
  */
 export const ensureCurrent = mutation({
   args: {},
@@ -99,8 +102,18 @@ export const ensureCurrent = mutation({
       if (existing.disabledAt !== undefined) {
         throw authError("FORBIDDEN", "This account is disabled.");
       }
-      if (existing.name !== name || existing.email !== email) {
-        await ctx.db.patch(existing._id, { name, email, updatedAt: now });
+      if (
+        existing.name !== name ||
+        existing.email !== email ||
+        existing.profileCode === undefined
+      ) {
+        const profileCode = existing.profileCode ?? (await newProfileCode(ctx));
+        await ctx.db.patch(existing._id, {
+          name,
+          email,
+          profileCode,
+          updatedAt: now,
+        });
       }
       return existing._id;
     }
@@ -111,6 +124,7 @@ export const ensureCurrent = mutation({
       email,
       role: "user",
       isTrustedLender: false,
+      profileCode: await newProfileCode(ctx),
       createdAt: now,
       updatedAt: now,
     });

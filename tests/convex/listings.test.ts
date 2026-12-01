@@ -152,7 +152,7 @@ describe("listings.list — public (logged out)", () => {
 });
 
 describe("listings — signed-in member", () => {
-  it("adds the owner's first name and last-name initial only", async () => {
+  it("shows the owner's first name and last-name initial", async () => {
     const t = await seeded();
     const asMember = await signedInMember(t);
     const cards = await asMember.query(api.listings.list, {});

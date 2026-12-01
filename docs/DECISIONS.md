@@ -83,7 +83,7 @@ Decisions taken while wiring the approved modal to Clerk (`@clerk/nextjs` 7, cus
 Approved by the product owner before implementation:
 - **Public item data.** Everyone, signed in or not, may see an item's photos, name, category, description, condition, availability, approximate location (e.g. "Patershol, Gent") and the static minimap image. This replaces the earlier "name and category only" rule.
 - **Owner identity is members-only.** Logged-out visitors never receive the owner's name, avatar, profile link, Clerk ID, internal user ID or any other owner data. `convex/listings.ts` builds owner data only for a signed-in, enabled member with a Convex profile; for everyone else the `owner` key is absent from the response (enforced by return validators and tested in `tests/convex/listings.test.ts`).
-- **Member view of the owner:** first name and last-name initial (e.g. "Marc S.") and avatar, linking to the profile page. Building, address, floor, door and precise location are not shown to anyone; the card's former building slot shows the area name.
+- **Member view of the owner:** first name and last-name initial (e.g. "Marc S.") and avatar, linking to the profile page. (Since 2026-11-30, real members' profile links also include the full name; see "Member profiles".) Building, address, floor, door and precise location are not shown to anyone; the card's former building slot shows the area name.
 - **Location privacy.** `listings.locationLabel` holds an approximate area only. The minimap stays the static image with an approximate-area circle; no map API or geolocation. The exact pickup location is decided with the approval workflow (Phase 7+).
 - **Categories:** exactly the 10 from the design (`home`, `garden`, `sports`, `camping`, `electronics`, `cleaning`, `party`, `diy`, `kids`, `books`). The Explore filter row omits Party & Events, as in the design.
 - **Product page** (`/tools/[id]`) reads the same Convex listing as Explore; unknown or malformed IDs get the not-found page (in production the status is 200 with `noindex`, because the page shell is streamed before the lookup finishes; dev answers 404). The calendar and "Request to borrow" stay mock UI until Phase 7.
@@ -92,14 +92,14 @@ Approved by the product owner before implementation:
 Development seed data:
 - `convex/seed.ts` (`seed:run`, `seed:clear`) loads the 13 tools in the design (12 on Explore plus the DJI Osmo Mobile), owned by 8 fictional neighbours. They are internal functions (not callable from the browser) and refuse to run unless the deployment sets `LENDLOOP_DEV_SEED=enabled`, which must never be set in production. Re-running updates rows in place (idempotent, keyed by `seedKey`).
 - Seed users have `clerkId: "seed:<key>"` and a `seedKey`. Only Clerk-shaped subjects (`user_…`) are accepted as identities, and rows with a `seedKey` are never returned as the current user, so seed users cannot sign in or act as members.
-- For the design's demo links, `listings.get` also accepts a seed key (e.g. `/tools/projector`), and a seed owner's profile link uses the seed key so the existing mock profile pages keep working. Profiles of real users are not built yet; their link uses the Convex user ID.
+- For the design's demo links, `listings.get` also accepts a seed key (e.g. `/tools/projector`), and a seed owner's profile link uses the seed key so the existing mock profile pages keep working. Real members' links use the Convex user ID. Their profiles were missing until the fix under "Member profiles" below.
 
 Technical notes:
 - `listings` gained `locationLabel` (required), optional `photos` (bundled `/images/...` paths, used by seed data; uploads stay a Phase 6 decision via `imageStorageIds`), `longDescription`, `conditionNote`, `details` (Brand/Model/Includes rows) and `seedKey`. `users` gained optional `imageUrl` and `seedKey`.
 - The UI condition id `likeNew` became `like_new` to match Convex.
 - Explore requests at most 100 listings; pagination comes when real data needs it.
 - [ ] Whether listing owners can set `details` and `conditionNote` is part of the Phase 6 form decision (the design's Brand/Model/Includes fields).
-- [ ] Borrowing, Lending and user profile pages still use mock data (Phases 7–8 and later).
+- [x] Borrowing, Lending and user profile pages still use mock data (Phases 7–8; real member profiles added later, see "Member profiles" below).
 
 Known limitations (Phase 5):
 - **Unknown tool IDs answer HTTP 200 in production, not 404.** `/tools/[id]` uses Partial Prerendering (`cacheComponents`): the page shell starts streaming before the Convex lookup finds that the listing does not exist, and a status code cannot change once sent. Visitors still get the "Page not found" page, and Next.js adds `<meta name="robots" content="noindex">` so search engines do not index it. The dev server answers 404. A true 404 would need this route rendered without streaming (or the lookup moved ahead of the shell); revisit if SEO or monitoring needs real 404s.
@@ -303,3 +303,18 @@ Checked with the real n8n instance and fake data:
 **Scope decision (project owner, 2026-11-29):** Phase 10 is about working mock notifications. SSH hardening, Docker limits, VPS changes, outside monitoring, backup improvements, production preparation and real email are **postponed**. They don't block the development mock connection, but they haven't been verified, and they're required before production or real data.
 
 Also open: sanitized Docker Compose and proxy files, outside monitoring, and the privacy and production items in `docs/18_EMAIL_AND_PRIVACY.md`.
+
+## Member profiles (fix after Phase 10)
+- **Problem:** `/users/[id]` only knew the 8 demo neighbours, so "View profile" showed "Page not found" for every real member, on product pages and in request details.
+- **Fix:** real members' profiles now load from `convex/profiles.ts` (`profiles.get`) and use the approved User Profile design. Demo neighbours keep their mock pages.
+- **Who can see them:** signed-in, enabled members only. Everyone else gets the same empty answer as for an unknown, malformed or disabled profile ID. The profile loads in the browser, and the page title never includes the member's name.
+- **What they show:** only what members can already see on product pages: first name and last-name initial, avatar, Trusted Lender badge, active listings, and the newest active listing's approximate area. `profiles.get` never returns the full name, email, address, role or Clerk ID, but profile links include the full name (see "Profile links" below).
+- **Left out on purpose:** the design's "Member since" and "Sharing activity" would show members new information about each other. Real profiles don't include them.
+- [ ] Decide whether real profiles should show "Member since" and "Sharing activity".
+- If the other person's account no longer exists, request details show their row without a profile link.
+
+**Profile links (project owner, 2026-11-30):** links look like `/users/k7m2p9xq-marc-soler`.
+- **Only the 8-character code finds the profile** (`convex/lib/profileLinks.ts`). The name is decoration, so it can repeat, change, be wrong or be missing without changing which profile opens. The page always shows the member's real display name.
+- **Code:** random, unique, permanent and created only by the server. `users.ensureCurrent` adds it when a member signs in, or next opens LendLoop while signed in. Until then, the link uses the Convex ID. Older links with that ID keep working, and demo neighbours keep theirs (e.g. `/users/marc`).
+- **Name:** the member's full name, without accents, up to 50 characters (first approved as first name only, then changed to the full name). Words with anything other than plain Latin letters, apostrophes, hyphens or a final dot (such as email addresses, numbers or other alphabets) are left out. If no words remain, the link has only the code.
+- **Privacy change, requested by the project owner:** this replaces the Phase 5 rule that members never receive each other's last names, **for links only**. Pages still show "Marc S.", but any signed-in member can read the full name in the links Convex sends (Explore, product pages, requests and loans). Anyone else who gets a link can read it too, even without an account, and it can appear in browser history and server logs. The privacy notice must say so. Logged-out visitors still get no profile links or profile data from LendLoop. The code isn't a secret and gives no access.

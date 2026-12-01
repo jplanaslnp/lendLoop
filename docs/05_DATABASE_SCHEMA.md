@@ -12,6 +12,7 @@ Application profile keyed by Clerk subject.
 - `createdAt: number`
 - `updatedAt: number`
 - optional `disabledAt: number`
+- optional `profileCode: string` (random, unique and permanent code for the profile link, set only by the server; index)
 
 Do not allow users to set their own role or trusted status.
 

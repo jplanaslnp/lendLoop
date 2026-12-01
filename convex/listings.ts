@@ -3,6 +3,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
 import { getActiveMember } from "./lib/auth";
+import { profileLinkId } from "./lib/profileLinks";
 import { categoryValidator, conditionValidator } from "./schema";
 
 /**
@@ -30,7 +31,7 @@ const OUT_ON_LOAN = new Set<Doc<"borrowRequests">["status"]>([
 const photoDto = v.object({ src: v.string(), label: v.string() });
 
 export const ownerDto = v.object({
-  /** Route key for the owner's profile page (members only). */
+  /** Link ID for the profile page, e.g. "k7m2p9xq-marc-soler" (members only). */
   profileId: v.string(),
   /** First name and last-name initial, e.g. "Marc S.". */
   displayName: v.string(),
@@ -129,7 +130,7 @@ async function toItem(
 
 export function toOwner(owner: Doc<"users">): Infer<typeof ownerDto> {
   return {
-    profileId: owner.seedKey ?? owner._id,
+    profileId: profileLinkId(owner),
     displayName: shortDisplayName(owner.name),
     imageUrl: owner.imageUrl ?? null,
     isTrustedLender: owner.isTrustedLender,

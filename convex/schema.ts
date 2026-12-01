@@ -165,8 +165,15 @@ export default defineSchema({
      * rows are never treated as a signed-in identity (convex/lib/auth.ts).
      */
     seedKey: v.optional(v.string()),
+    /**
+     * Random, unique and permanent code for the profile link
+     * (convex/lib/profileLinks.ts). Set by the server when a member signs
+     * in; seed users have none. Not a secret.
+     */
+    profileCode: v.optional(v.string()),
   })
     .index("by_clerkId", ["clerkId"])
+    .index("by_profileCode", ["profileCode"])
     .index("by_seedKey", ["seedKey"])
     // Phase 9: real (seedKey undefined) users, optionally trusted only.
     .index("by_seedKey_and_isTrustedLender", ["seedKey", "isTrustedLender"])

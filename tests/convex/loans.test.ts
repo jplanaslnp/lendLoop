@@ -156,7 +156,7 @@ describe("incoming requests (Lending)", () => {
       listing: { id: listingId, name: "Step Ladder", active: true },
       history: [{ from: null, to: "pending", by: "borrower", reason: null }],
     });
-    // Short name only; no user IDs, emails or full names.
+    // Short display name; no emails. (Profile links can include the name.)
     const json = JSON.stringify(incoming[0]);
     expect(json).not.toContain("Bruno Tester");
     expect(Object.keys(incoming[0]!)).not.toContain("borrowerId");

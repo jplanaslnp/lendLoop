@@ -598,7 +598,8 @@ describe("reading requests", () => {
         active: true,
       },
     });
-    // Owner: members-only short view, never IDs, full name or email.
+    // Owner: members-only short view, never the email. (Profile links can
+    // include the name.)
     expect(row!.owner).toEqual({
       profileId: expect.any(String),
       displayName: "Olive T.",

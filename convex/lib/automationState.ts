@@ -16,6 +16,12 @@ import {
   isNotificationCurrent,
   recipientIdFor,
 } from "./notifications";
+import {
+  canRemind,
+  readReminderStart,
+  reminderDateFor,
+  reminderKeyFor,
+} from "./reminderRules";
 
 /**
  * Outbox status changes shared by mock delivery (convex/automation.ts) and
@@ -35,6 +41,29 @@ export async function deletePayload(
   for (const payload of payloads) await ctx.db.delete(payload._id);
 }
 
+/**
+ * Copies a delivery result to the event's overdue reminder, if it has one
+ * (Phase 11), in the same transaction. Other events aren't affected.
+ */
+async function syncReminder(
+  ctx: MutationCtx,
+  event: AutomationEvent,
+  result: Pick<
+    Doc<"automationReminders">,
+    "status" | "sentAt" | "lastErrorCode"
+  >,
+  now: number,
+): Promise<void> {
+  if (!event.reminderId || !(await ctx.db.get(event.reminderId))) return;
+  await ctx.db.patch(event.reminderId, {
+    sentAt: undefined,
+    lastErrorCode: undefined,
+    ...result,
+    attemptCount: event.attemptCount,
+    updatedAt: now,
+  });
+}
+
 /** Ends an event without a confirmed send, and deletes its content. */
 export async function close(
   ctx: MutationCtx,
@@ -52,6 +81,7 @@ export async function close(
     finishedAt: now,
     updatedAt: now,
   });
+  await syncReminder(ctx, event, { status, lastErrorCode: code }, now);
   await deletePayload(ctx, event._id);
 }
 
@@ -71,6 +101,7 @@ export async function markSent(
     finishedAt: now,
     updatedAt: now,
   });
+  await syncReminder(ctx, event, { status: "sent", sentAt: now }, now);
   await deletePayload(ctx, event._id);
 }
 
@@ -94,7 +125,38 @@ export async function retryOrClose(
     ...(event.mayHaveSent ? { mayHaveSent: true } : {}),
     updatedAt: now,
   });
+  await syncReminder(
+    ctx,
+    event,
+    { status: "pending", lastErrorCode: code },
+    now,
+  );
   await requestWake(ctx, plan.at);
+}
+
+/**
+ * Why an overdue reminder must not be sent now, or null. It's never sent once
+ * the loan is no longer overdue, however recently that changed, or after its
+ * own day: a late retry would arrive next to the next day's reminder.
+ */
+async function reminderProblem(
+  ctx: QueryCtx,
+  event: AutomationEvent,
+  request: Doc<"borrowRequests">,
+  listing: Doc<"listings">,
+  now: number,
+): Promise<Closing | null> {
+  const reminder = event.reminderId ? await ctx.db.get(event.reminderId) : null;
+  if (reminder?.requestId !== request._id) {
+    return { status: "failed", code: "MISMATCH" };
+  }
+  const startAt = readReminderStart(now);
+  if (startAt === null) return { status: "skipped", code: "REMINDERS_OFF" };
+  const today = reminderKeyFor(request._id, reminderDateFor(request, now));
+  return canRemind(request, listing, startAt, now) &&
+    reminder.reminderKey === today
+    ? null
+    : { status: "skipped", code: "SUPERSEDED" };
 }
 
 /**
@@ -123,7 +185,12 @@ export async function problemWith(
   if (history.at < startAt) {
     return { problem: { status: "skipped", code: "BEFORE_ACTIVATION" } };
   }
-  const expected = classifyNotification(history);
+  const isReminder = event.eventType === "overdue_reminder";
+  const expected = !isReminder
+    ? classifyNotification(history)
+    : history.to === "overdue"
+      ? ({ kind: "overdue_reminder", recipientRole: "borrower" } as const)
+      : null;
   const listing = await ctx.db.get(request.listingId);
   if (
     !listing ||
@@ -133,6 +200,16 @@ export async function problemWith(
     recipientIdFor(request, event.recipientRole) !== event.recipientUserId
   ) {
     return mismatch;
+  }
+  if (isReminder) {
+    const problem = await reminderProblem(
+      ctx,
+      event,
+      request,
+      listing,
+      Date.now(),
+    );
+    if (problem) return { problem };
   }
   // A request has only a few history events.
   const later = await ctx.db

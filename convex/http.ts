@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 
 import { claimEvent, health, reportResult } from "./automationHttp";
 import { resendWebhook } from "./emailWebhook";
+import { dueReminders, reportReminder, sendReminder } from "./reminderHttp";
 import { uploadPhoto, uploadPreflight } from "./uploads";
 
 /** HTTP endpoints on the Convex site URL (`*.convex.site`). */
@@ -18,6 +19,22 @@ http.route({
   handler: reportResult,
 });
 http.route({ path: "/automation/health", method: "GET", handler: health });
+// Phase 11: n8n's daily overdue workflow (convex/reminderHttp.ts).
+http.route({
+  path: "/automation/reminders/due",
+  method: "POST",
+  handler: dueReminders,
+});
+http.route({
+  path: "/automation/reminders/send",
+  method: "POST",
+  handler: sendReminder,
+});
+http.route({
+  path: "/automation/reminders/result",
+  method: "POST",
+  handler: reportReminder,
+});
 http.route({ path: "/resend/webhook", method: "POST", handler: resendWebhook });
 
 export default http;

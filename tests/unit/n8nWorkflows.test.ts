@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * The n8n exports must stay inactive, private and mock-only (Phase 10).
+ * The n8n exports must stay inactive and private. The Phase 10 workflow is
+ * mock-only. In Phase 11, n8n drives the reminders and Convex emails them.
  * These checks read the files; they can't prove how n8n runs them.
  */
 type WorkflowNode = {
@@ -39,8 +40,12 @@ const outputs = (workflow: Workflow, name: string) =>
   (workflow.connections[name]?.main ?? []).map((o) => o.map((c) => c.node));
 
 describe("every workflow export", () => {
-  it("is one of the two reviewed files", () => {
-    expect(FILES).toEqual(["error-handler.json", "request-notification.json"]);
+  it("is one of the three reviewed files", () => {
+    expect(FILES).toEqual([
+      "error-handler.json",
+      "overdue-reminders.json",
+      "request-notification.json",
+    ]);
   });
 
   it("is inactive, saves no runs and isn't linked to an error workflow", () => {
@@ -55,6 +60,10 @@ describe("every workflow export", () => {
         saveExecutionProgress: false,
         executionTimeout: 300,
         availableInMCP: false,
+        // Only the daily schedule depends on a time zone.
+        ...(file === "overdue-reminders.json"
+          ? { timezone: "Europe/Madrid" }
+          : {}),
       });
     }
   });
@@ -94,6 +103,9 @@ describe("every workflow export", () => {
         "httpRequest",
         "noOp",
         "errorTrigger",
+        "scheduleTrigger",
+        "splitOut",
+        "stopAndError",
       ].map((type) => `n8n-nodes-base.${type}`),
     );
     for (const file of FILES) {
@@ -242,6 +254,149 @@ describe("the request workflow", () => {
       outputs(workflow, name).flat().includes("Mock Step"),
     );
     expect(into).toEqual(["Is Mock Allowed"]);
+  });
+});
+
+describe("the overdue reminders workflow", () => {
+  const reminders = () => load("overdue-reminders.json");
+  const rule = (name: string) =>
+    JSON.stringify(nodeOf(reminders(), name).parameters.conditions);
+
+  it("runs once a day and has no other trigger", () => {
+    const workflow = reminders();
+    expect(nodeOf(workflow, "Every Day").parameters).toEqual({
+      rule: {
+        interval: [
+          {
+            field: "days",
+            daysInterval: 1,
+            triggerAtHour: 9,
+            triggerAtMinute: 0,
+          },
+        ],
+      },
+    });
+    const targets = new Set(
+      Object.keys(workflow.connections).flatMap((name) =>
+        outputs(workflow, name).flat(),
+      ),
+    );
+    expect(
+      workflow.nodes.map((n) => n.name).filter((name) => !targets.has(name)),
+    ).toEqual(["Every Day"]);
+  });
+
+  it("gets the list, then sends and saves each reminder", () => {
+    const workflow = reminders();
+    const path = [
+      "Every Day",
+      "Settings",
+      "Build Due",
+      "Sign Due",
+      "Get Due",
+      "Is Due List Valid",
+      "Any Due",
+      "Split Reminders",
+      "Build Send",
+      "Sign Send",
+      "Send Reminder",
+      "Has Outcome",
+      "Build Result",
+      "Sign Result",
+      "Save Result",
+      "Is Result Saved",
+      "Done",
+    ];
+    for (const [index, name] of path.slice(0, -1).entries()) {
+      expect(outputs(workflow, name)[0], name).toEqual([path[index + 1]]);
+    }
+    expect(nodeOf(workflow, "Split Reminders").parameters).toEqual({
+      fieldToSplitOut: "body.reminderKeys",
+      include: "noOtherFields",
+      options: { destinationFieldName: "reminderKey" },
+    });
+    for (const name of [
+      "Settings",
+      "Build Due",
+      "Build Send",
+      "Build Result",
+    ]) {
+      expect(nodeOf(workflow, name).parameters.includeOtherFields).toBe(false);
+    }
+  });
+
+  it("sends the exact signed text, and retries only safe requests", () => {
+    const workflow = reminders();
+    const requests = workflow.nodes.filter((n) =>
+      n.type.endsWith(".httpRequest"),
+    );
+    const prefixes = { "Get Due": "due", "Send Reminder": "send" } as Record<
+      string,
+      string
+    >;
+    expect(requests.map((n) => n.name)).toEqual([
+      "Get Due",
+      "Send Reminder",
+      "Save Result",
+    ]);
+    for (const node of requests) {
+      const prefix = prefixes[node.name] ?? "result";
+      // Convex makes a repeated request harmless (tests/convex/reminders).
+      expect(node).toMatchObject({
+        onError: "continueRegularOutput",
+        retryOnFail: true,
+        maxTries: 3,
+        parameters: {
+          method: "POST",
+          url: `={{ $('Settings').first().json.${prefix}Url }}`,
+          authentication: "none",
+          contentType: "raw",
+          rawContentType: "application/json",
+          body: `={{ $json.${prefix}Body }}`,
+          options: {
+            redirect: { redirect: { followRedirects: false } },
+            response: { response: { fullResponse: true, neverError: true } },
+          },
+        },
+      });
+      const signer = Object.keys(workflow.connections).find((name) =>
+        outputs(workflow, name).flat().includes(node.name),
+      )!;
+      expect(nodeOf(workflow, signer).parameters.value).toBe(
+        node.parameters.body,
+      );
+    }
+  });
+
+  it("uses a different signed purpose for each step", () => {
+    const built = (name: string) =>
+      JSON.stringify(nodeOf(reminders(), name).parameters);
+    expect(built("Build Due")).toContain("purpose: 'reminders-due'");
+    expect(built("Build Send")).toContain("purpose: 'reminder-send'");
+    expect(built("Build Result")).toContain("purpose: 'reminder-result'");
+  });
+
+  it("finishes the other reminders before marking the run as failed", () => {
+    const workflow = reminders();
+    for (const name of [
+      "Is Due List Valid",
+      "Has Outcome",
+      "Is Result Saved",
+    ]) {
+      expect(rule(name)).toContain("$json.statusCode === 200");
+      expect(outputs(workflow, name)[1], name).toEqual(["Fail Run"]);
+    }
+    expect(outputs(workflow, "Any Due")[1]).toEqual(["Done"]);
+    expect(nodeOf(workflow, "Fail Run").parameters).toEqual({
+      errorType: "errorMessage",
+      errorMessage:
+        "A reminder step failed. Check automation:status in Convex.",
+    });
+    // n8n (executionOrder v1) runs the upper branch first.
+    const y = (name: string) =>
+      (nodeOf(workflow, name).position as [number, number])[1];
+    expect(y("Build Result")).toBeLessThan(y("Fail Run"));
+    expect(y("Done")).toBeLessThan(y("Fail Run"));
   });
 });
 

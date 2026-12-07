@@ -6,7 +6,7 @@ import type { RequestStatus } from "./lifecycle";
  * Who is told about a request change, and as which kind of notification
  * (Phase 10). Pure functions: no database, settings or email lookups, so
  * the outbox write in `history.ts` stays small. n8n never decides any of
- * this. Overdue loans are left to the Phase 11 reminders.
+ * this. Overdue loans get daily reminders instead (reminderRules.ts).
  */
 export type NotificationKind = Doc<"automationEvents">["kind"];
 export type RecipientRole = Doc<"automationEvents">["recipientRole"];
@@ -85,6 +85,7 @@ export const NOTIFICATION_STATUS: Record<NotificationKind, RequestStatus> = {
   cancelled_by_borrower: "cancelled",
   cancelled_by_owner: "cancelled",
   listing_unavailable: "cancelled",
+  overdue_reminder: "overdue",
 };
 
 /** Older than this, a notice is skipped once the loan has moved on. */

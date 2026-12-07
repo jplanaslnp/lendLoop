@@ -41,6 +41,8 @@ Claims use the same fields with `purpose: "claim"`. Results use `purpose: "resul
 
 ## Workflow B — Daily overdue reminders
 
+**Status:** on in development since 2026-12-01. The workflow is published, but its first scheduled run hasn't been checked yet. For step 5, the project owner chose real email on 2026-12-01: n8n asks Convex to send each reminder, and Convex emails it through Resend, so n8n never gets addresses or content. See `docs/DECISIONS.md` (Phase 11).
+
 ### Trigger
 n8n Schedule Trigger, once daily at a configured time and timezone.
 

@@ -107,6 +107,13 @@ const TEMPLATES: Record<NotificationKind, Template> = {
     path: "/borrowing",
     action: "View your requests",
   },
+  overdue_reminder: {
+    title: "Your loan is overdue",
+    body: "The return date has passed. Please return the item as soon as you can, then mark it as returned in LendLoop.",
+    status: "Overdue",
+    path: "/borrowing",
+    action: "View your loans",
+  },
 };
 
 const GENERIC_ITEM = "Shared item";

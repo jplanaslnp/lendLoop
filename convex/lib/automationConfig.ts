@@ -89,7 +89,11 @@ export function readStartAt(env: AutomationEnv, now: number): number | null {
   return emailStartAt === null ? null : Math.max(startAt, emailStartAt);
 }
 
-function parseStart(value: string | undefined, now: number): number | null {
+/** A UTC time that isn't in the future, or null. */
+export function parseStart(
+  value: string | undefined,
+  now: number,
+): number | null {
   if (!value || !UTC_TIME.test(value)) return null;
   const at = Date.parse(value);
   // The second check rejects impossible dates that roll over.

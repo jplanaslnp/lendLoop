@@ -41,6 +41,8 @@ import {
 } from "./lib/automationState";
 import { clearDueWake, requestWake } from "./lib/automationWake";
 import { renderNotification } from "./lib/notificationTemplates";
+import { readReminderStart, REMINDER_LATE_MS } from "./lib/reminderRules";
+import { remindableLoans } from "./reminders";
 import {
   automationCodeValidator,
   deliveryStatusValidator,
@@ -407,6 +409,10 @@ export const cleanup = internalMutation({
       if (endedAt === undefined || endedAt >= cutoff) return;
       await deletePayload(ctx, event._id);
       await ctx.db.delete(event._id);
+      // A replay shares its reminder with the original event.
+      if (event.reminderId && (await ctx.db.get(event.reminderId))) {
+        await ctx.db.delete(event.reminderId);
+      }
       deleted++;
     };
     for (const status of ["sent", "skipped"] as const) {
@@ -457,7 +463,8 @@ export const cleanup = internalMutation({
  * An unfinished event is reported by its age, not its next retry: every
  * retry moves the due time, so an outage would otherwise look healthy.
  * Events from before activation don't count as late; setup errors and open
- * failures always count.
+ * failures always count. While overdue reminders are on (Phase 11), a missed
+ * daily n8n run counts too.
  */
 export const healthy = internalQuery({
   args: { now: v.number() },
@@ -507,6 +514,7 @@ export const healthy = internalQuery({
       )
       .first();
     if (openFailure) return false;
+    if (await remindersLate(ctx, now)) return false;
     const problems = await recentProblems(ctx, now, PROBLEM_LIMIT);
     return (
       problems.length < PROBLEM_LIMIT &&
@@ -514,6 +522,31 @@ export const healthy = internalQuery({
     );
   },
 });
+
+/**
+ * True when loans have been overdue for more than a day and none of them got
+ * a reminder in that time: the daily n8n workflow has stopped, or Convex is
+ * refusing its requests.
+ */
+async function remindersLate(ctx: QueryCtx, now: number): Promise<boolean> {
+  const startAt = readReminderStart(now);
+  if (startAt === null) return false;
+  const since = now - REMINDER_LATE_MS;
+  const loans = (await remindableLoans(ctx, startAt, now)).filter(
+    (loan) => loan.dueAt !== undefined && loan.dueAt < since,
+  );
+  if (loans.length === 0) return false;
+  for (const loan of loans) {
+    const newest = await ctx.db
+      .query("automationReminders")
+      .withIndex("by_request", (q) => q.eq("requestId", loan._id))
+      .order("desc")
+      .first();
+    // One recent reminder proves that the workflow is running.
+    if (newest && newest.createdAt >= since) return false;
+  }
+  return true;
+}
 
 /** The newest delivery problems Resend reported in the last 24 hours. */
 function recentProblems(ctx: QueryCtx, now: number, limit: number) {
@@ -584,6 +617,8 @@ export const status = internalQuery({
     /** True when every setting of the current mode is valid. */
     canDeliver: v.boolean(),
     wakeAt: v.union(v.number(), v.null()),
+    /** When overdue reminders count from, or null while they are off. */
+    remindersStartAt: v.union(v.number(), v.null()),
     /** `capped` means "at least this many". */
     counts: v.array(
       v.object({ status: v.string(), count: v.number(), capped: v.boolean() }),
@@ -632,6 +667,7 @@ export const status = internalQuery({
       automation: config.enabled ? ("ON" as const) : config.reason,
       mode: config.enabled ? config.mode : null,
       canDeliver: canDeliver(now),
+      remindersStartAt: readReminderStart(now),
       wakeAt: (await ctx.db.query("automationWake").first())?.at ?? null,
       counts,
       openFailures: failures.map((event) => ({
@@ -812,6 +848,7 @@ export const replay = internalMutation({
       kind: event.kind,
       requestId: event.requestId,
       requestEventId: event.requestEventId,
+      ...(event.reminderId ? { reminderId: event.reminderId } : {}),
       recipientRole: event.recipientRole,
       recipientUserId: event.recipientUserId,
       status: "pending",

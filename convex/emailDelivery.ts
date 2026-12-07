@@ -300,7 +300,10 @@ async function confirmAccepted(
 }
 
 /** Sends one locked event's email (see the top of this file). */
-async function deliverEmail(ctx: ActionCtx, attempt: Attempt): Promise<void> {
+export async function deliverEmail(
+  ctx: ActionCtx,
+  attempt: Attempt,
+): Promise<void> {
   const provider = readProviderConfig();
   const clerkKey = readClerkKey();
   if (!provider || !clerkKey) return;

@@ -57,6 +57,7 @@ Until this was fixed on 2026-11-30, any status change before the email went out 
 | `EMAIL_TEST_RECIPIENTS` | 1–5 full addresses, separated by commas. No wildcards. Required for `test` and for samples |
 | `APP_PUBLIC_URL` | The app's address. Emails only link to it if it's HTTPS |
 | `EMAIL_FROM` | `Name <address>`. `members` needs our own verified domain. Otherwise the default is Resend's shared test sender, which can only email the account's owner and tracks opens |
+| `OVERDUE_REMINDERS_START_AT` | UTC time when overdue reminders (Phase 11) were turned on. Without it, they're off. Loans due earlier never get one. Never move it earlier |
 | `RESEND_API_KEY` (secret) | "Sending access" only |
 | `RESEND_WEBHOOK_SECRET` (secret) | The webhook's signing secret. The webhook must use the deployment's exact `.convex.site` address, **including any region**. Without it, every update gets a 404 |
 | `CLERK_SECRET_KEY` (secret) | Development key only (`sk_test_…`). It has broad access |
@@ -71,6 +72,7 @@ Run these with deploy access (`npx convex run …`):
 - **Go back to mock:** set `NOTIFICATION_MODE=mock`. First wait for open real-email events to finish, or they end as `MODE_CHANGED` or `UNCERTAIN`.
 - **Pause:** set `AUTOMATION_ENABLED=false`. Events stay saved. The only idle calls are the hourly backup, which stops before using the database, and the daily cleanup. After turning it back on, run `automation:processBatch`.
 - **After more than 72 hours paused:** older unclaimed events expire as failures. Clear them with `automation:acknowledgeExpired` until it returns 0. Claimed or unclear events still need a person to check them.
+- **Overdue reminders:** to stop only these, unpublish their n8n workflow and remove `OVERDUE_REMINDERS_START_AT`, but write the time down first. To resume, set **the same time again**, because a later one excludes loans due before it. Don't turn them on before the checks in `docs/DECISIONS.md` (Phase 11).
 - **Send samples:** `emailTest:sendSamples '{"run":"check-1","kinds":["request_created"]}'`. They use made-up details, and by default go to the first test address. `simulate` sends to one of Resend's test addresses instead.
 - **Unblock an address:** `emailTest:unsuppress '{"email":"…"}'`. Do this only when the member asks and the problem is fixed. Resend has its own block list too.
 - **Check state:** `automation:status` shows the mode, the next wake-up, failures and recent delivery problems. It never shows addresses.

@@ -1,0 +1,699 @@
+{
+  "name": "LendLoop daily overdue reminders",
+  "active": false,
+  "nodes": [
+    {
+      "id": "reminder-every-day",
+      "name": "Every Day",
+      "position": [0, 0],
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "notes": "09:00 in the workflow's time zone (Europe/Madrid)",
+      "notesInFlow": true
+    },
+    {
+      "id": "reminder-settings",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-environment",
+              "name": "environment",
+              "value": "development",
+              "type": "string"
+            },
+            {
+              "id": "field-dueUrl",
+              "name": "dueUrl",
+              "value": "https://REPLACE-WITH-CONVEX-DEV.invalid/automation/reminders/due",
+              "type": "string"
+            },
+            {
+              "id": "field-sendUrl",
+              "name": "sendUrl",
+              "value": "https://REPLACE-WITH-CONVEX-DEV.invalid/automation/reminders/send",
+              "type": "string"
+            },
+            {
+              "id": "field-resultUrl",
+              "name": "resultUrl",
+              "value": "https://REPLACE-WITH-CONVEX-DEV.invalid/automation/reminders/result",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-build-due",
+      "name": "Build Due",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 0],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-dueBody",
+              "name": "dueBody",
+              "value": "={{ JSON.stringify({ v: 1, environment: $('Settings').first().json.environment, purpose: 'reminders-due', timestamp: Date.now() }) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-sign-due",
+      "name": "Sign Due",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.dueBody }}",
+        "dataPropertyName": "dueSignature",
+        "encoding": "hex"
+      },
+      "notes": "Credential: n8n to Convex HMAC",
+      "notesInFlow": true
+    },
+    {
+      "id": "reminder-get-due",
+      "name": "Get Due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.dueUrl }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.dueSignature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.dueBody }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "reminder-is-due-list-valid",
+      "name": "Is Due List Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check",
+              "leftValue": "={{ $json.statusCode === 200 && Array.isArray($json.body?.reminderKeys) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-any-due",
+      "name": "Any Due",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1320, -100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check",
+              "leftValue": "={{ $json.body.reminderKeys.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-split-reminders",
+      "name": "Split Reminders",
+      "position": [1540, -200],
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "parameters": {
+        "fieldToSplitOut": "body.reminderKeys",
+        "include": "noOtherFields",
+        "options": {
+          "destinationFieldName": "reminderKey"
+        }
+      }
+    },
+    {
+      "id": "reminder-build-send",
+      "name": "Build Send",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1760, -200],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-sendBody",
+              "name": "sendBody",
+              "value": "={{ JSON.stringify({ v: 1, environment: $('Settings').first().json.environment, purpose: 'reminder-send', timestamp: Date.now(), reminderKey: $json.reminderKey }) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-sign-send",
+      "name": "Sign Send",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [1980, -200],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.sendBody }}",
+        "dataPropertyName": "sendSignature",
+        "encoding": "hex"
+      },
+      "notes": "Credential: n8n to Convex HMAC",
+      "notesInFlow": true
+    },
+    {
+      "id": "reminder-send-reminder",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2200, -200],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.sendUrl }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.sendSignature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.sendBody }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "reminder-has-outcome",
+      "name": "Has Outcome",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2420, -200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check",
+              "leftValue": "={{ $json.statusCode === 200 && typeof $json.body?.reminderKey === 'string' && ['SENT', 'SKIPPED', 'FAILED', 'RETRYING'].includes($json.body?.outcome) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-build-result",
+      "name": "Build Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2640, -300],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-resultBody",
+              "name": "resultBody",
+              "value": "={{ JSON.stringify({ v: 1, environment: $('Settings').first().json.environment, purpose: 'reminder-result', timestamp: Date.now(), reminderKey: $json.body.reminderKey, outcome: $json.body.outcome }) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-sign-result",
+      "name": "Sign Result",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [2860, -300],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ $json.resultBody }}",
+        "dataPropertyName": "resultSignature",
+        "encoding": "hex"
+      },
+      "notes": "Credential: n8n to Convex HMAC",
+      "notesInFlow": true
+    },
+    {
+      "id": "reminder-save-result",
+      "name": "Save Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3080, -300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.resultUrl }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.resultSignature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.resultBody }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "reminder-is-result-saved",
+      "name": "Is Result Saved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3300, -300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check",
+              "leftValue": "={{ $json.statusCode === 200 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "reminder-done",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [3520, -400],
+      "parameters": {}
+    },
+    {
+      "id": "reminder-fail-run",
+      "name": "Fail Run",
+      "position": [3520, 200],
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "A reminder step failed. Check automation:status in Convex."
+      },
+      "notes": "Runs after every reminder. Fixed text only.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Every Day": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Build Due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Due": {
+      "main": [
+        [
+          {
+            "node": "Sign Due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Due": {
+      "main": [
+        [
+          {
+            "node": "Get Due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Due": {
+      "main": [
+        [
+          {
+            "node": "Is Due List Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Due List Valid": {
+      "main": [
+        [
+          {
+            "node": "Any Due",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Due": {
+      "main": [
+        [
+          {
+            "node": "Split Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Reminders": {
+      "main": [
+        [
+          {
+            "node": "Build Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Send": {
+      "main": [
+        [
+          {
+            "node": "Sign Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Send": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reminder": {
+      "main": [
+        [
+          {
+            "node": "Has Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Outcome": {
+      "main": [
+        [
+          {
+            "node": "Build Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Result": {
+      "main": [
+        [
+          {
+            "node": "Sign Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Result": {
+      "main": [
+        [
+          {
+            "node": "Save Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Result": {
+      "main": [
+        [
+          {
+            "node": "Is Result Saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Result Saved": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "executionTimeout": 300,
+    "availableInMCP": false,
+    "timezone": "Europe/Madrid"
+  }
+}

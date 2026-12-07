@@ -19,7 +19,7 @@ import {
  * fixed codes without CORS or caching, and nothing is logged.
  */
 const BODY_MAX_BYTES = 4096;
-const CLOCK_TOLERANCE_MS = 5 * 60_000;
+export const CLOCK_TOLERANCE_MS = 5 * 60_000;
 const EVENT_ID = /^[A-Za-z0-9_]{1,64}$/;
 const OUTCOMES = ["SENT", "TEMPORARY", "REJECTED", "UNKNOWN"] as const;
 const HEADERS = { "Cache-Control": "no-store" };
@@ -28,7 +28,7 @@ type Outcome = (typeof OUTCOMES)[number];
 type Purpose = "claim" | "result";
 type Message = { eventId: string; attempt: number; outcome: Outcome | null };
 
-function reply(status: number, body: { code: string } | { result: string }) {
+export function reply(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...HEADERS, "Content-Type": "application/json" },
@@ -105,11 +105,13 @@ function parseMessage(
   return { eventId, attempt, outcome: isOutcome(outcome) ? outcome : null };
 }
 
-/** A verified message, or the response to send instead. */
-async function readMessage(
+/**
+ * The exact bytes of a correctly signed request, or the response to send
+ * instead. Also used by convex/reminderHttp.ts (Phase 11).
+ */
+export async function readVerified(
   request: Request,
-  purpose: Purpose,
-): Promise<Message | Response> {
+): Promise<{ bytes: Uint8Array<ArrayBuffer>; environment: string } | Response> {
   const config = readEndpointConfig();
   if (!config) return empty(404);
   const bytes = await readLimited(request, BODY_MAX_BYTES);
@@ -118,7 +120,18 @@ async function readMessage(
   if (!(await verifyBody(config.secret, bytes, signature))) {
     return reply(401, { code: "UNAUTHORIZED" });
   }
-  const message = parseMessage(bytes, purpose, config.environment, Date.now());
+  return { bytes, environment: config.environment };
+}
+
+/** A verified message, or the response to send instead. */
+async function readMessage(
+  request: Request,
+  purpose: Purpose,
+): Promise<Message | Response> {
+  const verified = await readVerified(request);
+  if (verified instanceof Response) return verified;
+  const { bytes, environment } = verified;
+  const message = parseMessage(bytes, purpose, environment, Date.now());
   if (message === "INVALID") return reply(400, { code: "INVALID" });
   if (message === "STALE") return reply(401, { code: "STALE" });
   return message;

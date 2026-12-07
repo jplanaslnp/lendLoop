@@ -1,12 +1,13 @@
 # LendLoop n8n workflows
 
-Sanitized exports for the **development** n8n instance (Phase 10). They have **no email step and no email credential**. **They're only used in mock mode.** Real email is sent by Convex without contacting n8n (`docs/18_EMAIL_AND_PRIVACY.md`). Both are imported. The main workflow is published and connected to Convex **development**. The error handler is unpublished and unlinked.
+Sanitized exports for the **development** n8n instance (Phases 10 and 11). They have **no email step and no email credential**. **The two Phase 10 workflows are only used in mock mode.** Their real emails are sent by Convex without contacting n8n (`docs/18_EMAIL_AND_PRIVACY.md`). Both are imported. The Phase 11 workflow is **published, and reminders are on** in development since 2026-12-01 (see "Overdue reminders" below). The main workflow is published and connected to Convex **development**. The error handler is unpublished and unlinked.
 
 Convex decides whether an event may run, and handles retries and duplicates. n8n checks the request, asks Convex for permission (a claim), runs the mock step and reports the result. Use **fake data only**.
 
 | File | Purpose |
 |---|---|
 | `workflows/request-notification.json` | Receives an event, claims it, runs the mock step and reports the result |
+| `workflows/overdue-reminders.json` | Once a day, gets the reminders that are due, asks Convex to send each one and saves the result |
 | `workflows/error-handler.json` | Keeps only the workflow name and execution ID. Sends nothing. **Leave it unlinked during mock testing** |
 
 Never commit server addresses, URLs, versions that identify the server, security findings, credentials or real data. Keep those in private notes.
@@ -40,6 +41,27 @@ Convex also needs `N8N_WEBHOOK_URL` and `AUTOMATION_HEALTH_TOKEN`. Its four secr
 7. Don't enable environment access for nodes. These workflows don't need it.
 
 `mockOutcome` in `Settings` is `SENT`. For drills it can be `TEMPORARY`, `REJECTED` or `UNKNOWN`. Publish the change, then set it back to `SENT` and publish again.
+
+## Overdue reminders (Phase 11)
+Every day at 09:00 `Europe/Madrid` time, summer and winter (the workflow's own setting, not the instance's), the workflow makes signed requests to three Convex endpoints: `/automation/reminders/due`, `/send` and `/result`. It only handles reminder keys (a loan ID and a date) and fixed outcomes. Convex checks each loan and sends the email. Network errors are retried up to 3 times, which is safe because Convex sends each key at most once. If a reminder fails, the others continue, then the run is marked as failed.
+
+**Never press "Execute workflow" while reminders are on: it sends real emails.** Setup:
+1. Import it, and leave it inactive.
+2. In `Settings`, replace the three `.invalid` addresses with the Convex **development** ones.
+3. In `Sign Due`, `Sign Send` and `Sign Result`, choose the existing n8n-to-Convex HMAC credential. No new secret is needed.
+4. Importing from a URL drops the settings and lets n8n choose credentials. Before the first run, check all three credentials, the save settings and the timeout (step 5 above), then reload the page and check the settings again. Leave **Error workflow** empty. Set the **time zone** to `Europe/Madrid` too, because it is also lost on import.
+
+### Turn on, stop and go back
+**Turn on reminders only after the project owner's explicit approval** (`docs/DECISIONS.md`, Phase 11). Development only:
+1. Run `automation:status`: automation `ON`, mode `resend`, `canDeliver` true, no open failures and `remindersStartAt` null.
+2. In n8n, reload the workflow. Check the three addresses, the three credentials, the four save settings, the 5-minute limit, the time zone and the 09:00 schedule.
+3. In Convex, set `OVERDUE_REMINDERS_START_AT` to the **current** UTC time. Never use an earlier time. Run `automation:status` again and check `remindersStartAt`. Nothing is sent yet.
+4. Publish the workflow. **Don't press "Execute workflow"**: once reminders are on, it sends real emails.
+5. After the next 09:00 run, check that n8n's count of failed production runs hasn't gone up. The executions list stays empty, because runs aren't saved. Then check `automation:status` and the rows in `automationReminders`. If no loan has become overdue since the start time, there's nothing to send.
+
+**Stop:** unpublish the workflow. That stops new reminders, but Convex can still retry ones already started. To stop those too, write down `OVERDUE_REMINDERS_START_AT`, then remove it: they're skipped on their next try. An email already accepted by Resend can't be recalled. Phase 10 emails keep working.
+
+**Resume:** set **the same** start time again, then publish. A later time excludes loans due before it.
 
 ## What n8n stores
 

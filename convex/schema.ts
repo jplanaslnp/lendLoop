@@ -90,6 +90,8 @@ export const notificationKindValidator = v.union(
   v.literal("cancelled_by_borrower"),
   v.literal("cancelled_by_owner"),
   v.literal("listing_unavailable"),
+  // Daily reminder to the borrower (Phase 11).
+  v.literal("overdue_reminder"),
 );
 
 /** Every code an outbox event can record; never a raw error message. */
@@ -105,6 +107,7 @@ export const automationCodeValidator = v.union(
   v.literal("NOT_ALLOWED"),
   v.literal("SUPPRESSED"),
   v.literal("RECIPIENT_LIMIT"),
+  v.literal("REMINDERS_OFF"),
   // Failed.
   v.literal("RECIPIENT_CHANGED"),
   v.literal("MODE_CHANGED"),
@@ -321,7 +324,7 @@ export default defineSchema({
   /**
    * Notification outbox (Phase 10). Rows are added only by
    * convex/lib/history.ts, in the same transaction as the history event they
-   * describe, or by an operator's replay; only convex/automation.ts
+   * describe, by the daily reminders (convex/reminders.ts, Phase 11), or by an operator's replay; only convex/automation.ts
    * and convex/emailDelivery.ts change them. They hold IDs and delivery
    * state, never names, emails or message content. Missing optional numbers sort
    * before every number in an index, so date ranges need a lower bound.
@@ -337,6 +340,8 @@ export default defineSchema({
     kind: notificationKindValidator,
     requestId: v.id("borrowRequests"),
     requestEventId: v.id("requestEvents"),
+    /** Only on overdue reminders (Phase 11). */
+    reminderId: v.optional(v.id("automationReminders")),
     recipientRole: v.union(v.literal("borrower"), v.literal("owner")),
     recipientUserId: v.id("users"),
     /**
@@ -450,6 +455,10 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_event", ["eventId"]),
 
+  /**
+   * Daily overdue reminders (Phase 11, convex/reminders.ts): one row per
+   * loan and day. The status follows the reminder's outbox event.
+   */
   automationReminders: defineTable({
     reminderKey: v.string(),
     requestId: v.id("borrowRequests"),
@@ -459,12 +468,23 @@ export default defineSchema({
       v.literal("pending"),
       v.literal("sent"),
       v.literal("failed"),
+      v.literal("skipped"),
     ),
     attemptCount: v.number(),
     createdAt: v.number(),
     updatedAt: v.number(),
     sentAt: v.optional(v.number()),
     lastErrorCode: v.optional(v.string()),
+    /** The result n8n wrote back. It never changes the status. */
+    reportedOutcome: v.optional(
+      v.union(
+        v.literal("SENT"),
+        v.literal("SKIPPED"),
+        v.literal("FAILED"),
+        v.literal("RETRYING"),
+      ),
+    ),
+    reportedAt: v.optional(v.number()),
   })
     .index("by_reminderKey", ["reminderKey"])
     .index("by_request", ["requestId"]),

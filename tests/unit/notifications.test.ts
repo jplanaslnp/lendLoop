@@ -40,7 +40,7 @@ describe("who is notified", () => {
     ).toEqual({ kind: "request_created", recipientRole: "owner" });
   });
 
-  it("covers every lifecycle transition; overdue waits for Phase 11", () => {
+  it("covers every lifecycle transition; overdue uses daily reminders instead", () => {
     const expected: Record<TransitionName, Notification | null> = {
       approve: { kind: "request_approved", recipientRole: "borrower" },
       decline: { kind: "request_declined", recipientRole: "borrower" },
@@ -205,8 +205,8 @@ describe("email templates", () => {
       expect(renderNotification({ kind, ...input })).toEqual(email);
       subjects.add(email.subject);
     }
-    expect(KINDS).toHaveLength(11);
-    expect(subjects.size).toBe(11);
+    expect(KINDS).toHaveLength(12);
+    expect(subjects.size).toBe(12);
   });
 
   it("has no link or hidden text until the app has an HTTPS address", () => {

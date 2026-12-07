@@ -318,3 +318,40 @@ Also open: sanitized Docker Compose and proxy files, outside monitoring, and the
 - **Code:** random, unique, permanent and created only by the server. `users.ensureCurrent` adds it when a member signs in, or next opens LendLoop while signed in. Until then, the link uses the Convex ID. Older links with that ID keep working, and demo neighbours keep theirs (e.g. `/users/marc`).
 - **Name:** the member's full name, without accents, up to 50 characters (first approved as first name only, then changed to the full name). Words with anything other than plain Latin letters, apostrophes, hyphens or a final dot (such as email addresses, numbers or other alphabets) are left out. If no words remain, the link has only the code.
 - **Privacy change, requested by the project owner:** this replaces the Phase 5 rule that members never receive each other's last names, **for links only**. Pages still show "Marc S.", but any signed-in member can read the full name in the links Convex sends (Explore, product pages, requests and loans). Anyone else who gets a link can read it too, even without an account, and it can appear in browser history and server logs. The privacy notice must say so. Logged-out visitors still get no profile links or profile data from LendLoop. The code isn't a secret and gives no access.
+
+## Notes from Phase 11 (daily overdue reminders)
+**Status (2026-12-01):** built to the original plan (`docs/11`, Workflow B). **On in development since 2026-12-01, 15:58:52 UTC** (the start time), with the project owner's explicit approval. The n8n workflow is published. Its first scheduled run is due on 2026-12-02 at 09:00 Madrid time and **hasn't been checked yet**. So far, it's only been run by hand: with fake data, and once against the real endpoints while reminders were off.
+
+Decision (project owner, 2026-12-01): **reminders are real emails.** The daily n8n workflow makes each request, and Convex sends the email through Resend.
+- **This is an exception for overdue reminders only** to the rule that keeps n8n out of the email path. Phase 10 emails still go straight from Convex to Resend.
+- **n8n may temporarily store the IDs of real loans and expiring signatures**, for these reminders only. It never gets names, addresses or content. Keep that data for as short a time as possible.
+- **Before turning it on:** check n8n's database, logs and backups, then run the workflow with fake data. **The project owner must confirm again before it's used with real loans.**
+
+**Schedule (project owner, 2026-12-01):** every day at 09:00 `Europe/Madrid`, set on this workflow only. The loan's own dates still follow the borrower's time zone. The project owner approved activation on 2026-12-01, knowing that the provider backups and the key copy hadn't been confirmed. The steps to stop and resume are in `n8n/README.md`.
+
+How it works:
+- **Who:** only the borrower of an `overdue` loan, once a day, until the return is marked or confirmed. An approved loan that wasn't picked up never becomes overdue. There's no maximum number of days: the plan doesn't set one.
+- **Key:** `overdue:<loan ID>:<date>:borrower`, with today's date in the borrower's time zone. Convex checks the key against the stored loan, and works out the recipient itself.
+- **Endpoints:** `due`, `send` and `result`, under `/automation/reminders/`. They use the Phase 10 HMAC secret and checks, and each has its own signed purpose.
+- **Sending:** the first request saves the reminder and a locked outbox event in one transaction, so repeated or overlapping requests don't send it again. Convex then uses the Phase 10 sending code: the claim, frozen email, Resend key, limits, blocked addresses, retries and delivery updates.
+- **Retries:** n8n starts each reminder. Convex makes any later email retries with the same content and key, so a retry doesn't depend on n8n. A reminder is never sent after the return or on a later day. If an attempt may already have been sent, it ends as `UNCERTAIN`.
+- **Result:** Convex knows what happened, so its status always wins. n8n's result is saved separately, once, and refused if it contradicts Convex. `RETRYING` can later be replaced by a final result.
+- **Old loans:** loans due before `OVERDUE_REMINDERS_START_AT` never get a reminder.
+- **Health:** it fails if loans have been overdue for more than 26 hours and none of them got a reminder in that time.
+
+Checked with the real n8n on 2026-12-01, using made-up reminders and temporary Convex endpoints that checked real signatures (removed afterwards):
+- **8 runs, all as expected:** two normal runs, an empty list, one failed reminder among three, a refused result, an error 500, a redirect and a slow answer. After a failure, the other reminders finished and the run was then marked as failed. The redirect wasn't followed, and the slow request was tried 3 times.
+- **Real endpoints, with reminders off:** Convex refused to give the list, and n8n marked the run as failed without sending anything.
+- **Schedule settings:** the time zone and the 09:00 daily schedule were checked in n8n, and the time zone again after a reload.
+- **Saved runs:** n8n's list was empty afterwards. A read-only check **before** these runs found no saved runs, and no signatures or tokens in the logs still kept on the server. It wasn't repeated afterwards. Provider backups and an off-server copy of the encryption key haven't been confirmed.
+- **Lesson:** "Import from URL" also drops the workflow's settings, so n8n would have saved run data. They were fixed, and checked after a reload, before the first run. n8n also picks credentials by itself, so check each one.
+
+Known limitations:
+- **No real reminder yet:** the Convex side is tested with signed requests and fake Clerk and Resend. The real n8n was tested against temporary fake endpoints (see below). The daily schedule hasn't run yet.
+- **Data that may stay in n8n:** deleted rows and PostgreSQL's change log (WAL) can keep loan IDs and expired signatures for a while. Their contents weren't checked.
+- **Limits:** each run offers up to 25 reminders, most recently due first, from the latest 200 overdue loans. If there are always more, older loans can miss out. They also count towards the shared email limits (50 a day in total, 20 per member).
+- **If a daily run is missed,** its reminders aren't sent later that day unless someone runs the workflow. The next run sends that day's.
+- **Backups:** no app backups were found on the server. Provider backups and an off-server copy of the n8n encryption key are **still unconfirmed**. Without them, n8n's workflows and credentials could be lost. If provider backups do exist, they can keep temporary data after it's deleted from the server.
+- **Server:** n8n's owner doesn't use two-factor sign-in, and there are no limits on log size. Outside monitoring isn't set up, so nobody is alerted if the daily run stops, although the health check fails.
+- **Development only:** Production isn't set up (Clerk, Convex, email, n8n and domain), and the code refuses to send from it.
+- **Open from Phase 10:** spam, email links, and the privacy notice, which must also cover reminders.

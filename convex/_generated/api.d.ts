@@ -33,6 +33,7 @@ import type * as lib_listingRules from "../lib/listingRules.js";
 import type * as lib_notificationTemplates from "../lib/notificationTemplates.js";
 import type * as lib_notifications from "../lib/notifications.js";
 import type * as lib_profileLinks from "../lib/profileLinks.js";
+import type * as lib_reminderActivity from "../lib/reminderActivity.js";
 import type * as lib_reminderRules from "../lib/reminderRules.js";
 import type * as lib_requestBody from "../lib/requestBody.js";
 import type * as lib_requestRules from "../lib/requestRules.js";
@@ -82,6 +83,7 @@ declare const fullApi: ApiFromModules<{
   "lib/notificationTemplates": typeof lib_notificationTemplates;
   "lib/notifications": typeof lib_notifications;
   "lib/profileLinks": typeof lib_profileLinks;
+  "lib/reminderActivity": typeof lib_reminderActivity;
   "lib/reminderRules": typeof lib_reminderRules;
   "lib/requestBody": typeof lib_requestBody;
   "lib/requestRules": typeof lib_requestRules;

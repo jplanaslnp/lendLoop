@@ -296,7 +296,7 @@ export function MyProfileScreen() {
                   setDraft({ name, building });
                   setModal({ kind: "edit" });
                 }}
-                className="flex min-h-[46px] flex-1 items-center justify-center gap-2.5 rounded-full border-[1.5px] border-solid border-primary bg-primary px-[26px] text-base font-bold whitespace-nowrap text-white hover:bg-lavender hover:text-primary-deep md:min-h-[50px] md:bg-surface md:text-primary"
+                className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full border-[1.5px] border-solid border-primary bg-primary px-4 text-[15px] font-bold whitespace-nowrap text-white hover:bg-lavender hover:text-primary-deep md:min-h-[50px] md:gap-2.5 md:bg-surface md:px-[26px] md:text-base md:text-primary"
               >
                 <Icon name="edit" size={19} />
                 Edit profile
@@ -304,7 +304,7 @@ export function MyProfileScreen() {
               <Button
                 variant="neutral"
                 onClick={() => setModal({ kind: "logout" })}
-                className="min-h-[46px] flex-1 gap-2.5 px-[26px] text-base font-semibold md:min-h-[50px]"
+                className="min-h-[42px] flex-1 gap-2 px-4 text-[15px] font-semibold md:min-h-[50px] md:gap-2.5 md:px-[26px] md:text-base"
               >
                 <Icon name="logout" size={19} />
                 Log out

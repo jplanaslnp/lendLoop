@@ -120,27 +120,8 @@ export function DesktopHeader({ active }: { active?: NavKey }) {
   );
 }
 
-function BellButton() {
-  const { borrowing, lending } = useNavActivity();
-  return (
-    <button
-      type="button"
-      aria-label="Notifications"
-      className="relative flex size-11 items-center justify-center border-none bg-transparent text-forest"
-    >
-      <Icon name="bell" size={22} strokeWidth={1.7} />
-      {borrowing || lending ? (
-        <span
-          className="absolute top-[9px] right-2.5 box-content size-[7px] rounded-full border-[1.5px] border-solid border-header bg-primary"
-          aria-hidden
-        />
-      ) : null}
-    </button>
-  );
-}
-
 /**
- * Mobile (<760px) brand header: logo, notifications and (optionally) the
+ * Mobile (<760px) brand header: logo and (optionally) the
  * account avatar / "Log in" button.
  */
 export function MobileBrandHeader({
@@ -162,7 +143,6 @@ export function MobileBrandHeader({
       <div className="flex h-[60px] items-center justify-between px-[18px]">
         <Logo variant="compact" />
         <div className="flex items-center gap-3.5">
-          <BellButton />
           {showAccount ? (
             isSignedIn ? (
               <Link href={ROUTES.profile} aria-label="My profile">

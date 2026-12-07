@@ -288,6 +288,8 @@ STOP.
 
 # PHASE 12 — Hardening, documentation and delivery
 
+**Status (2026-12-07):** delivered in one pass: Docker Compose files, README rewrite (architecture, env vars, security, production note) and the recent-activity UI. Open items are listed in `docs/DECISIONS.md` (Phase 12).
+
 ## Goal
 Prepare the repository for evaluation and a production discussion.
 

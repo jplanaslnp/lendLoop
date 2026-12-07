@@ -1,0 +1,38 @@
+# Reverse proxy for self-hosted n8n. TLS certificates are automatic (Let's Encrypt).
+# Public: production webhooks and the health check only.
+# Editor, API and /webhook-test/: only from EDITOR_ALLOWED_IPS (space-separated CIDRs).
+{
+	admin 127.0.0.1:2019
+}
+
+{$N8N_HOST} {
+	request_body {
+		max_size 1MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# Never log request headers or bodies: they carry signatures and tokens.
+	log {
+		output discard
+	}
+
+	@public path /webhook/* /healthz
+	handle @public {
+		reverse_proxy n8n:5678
+	}
+
+	@editor remote_ip {$EDITOR_ALLOWED_IPS}
+	handle @editor {
+		reverse_proxy n8n:5678
+	}
+
+	handle {
+		respond 403
+	}
+}

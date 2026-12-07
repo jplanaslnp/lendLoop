@@ -34,8 +34,8 @@ This repository is public, so the provider, server type and location, hostname, 
 - Outside monitoring of the health endpoints.
 - The production n8n instance, its domain and credentials, and production deployment.
 
-### Not in the repository
-The Compose file, proxy configuration and `.env.example` aren't in the repository yet. Adding sanitized copies is a Phase 10 task.
+### In the repository (Phase 12)
+`n8n/docker-compose.yml` (n8n + PostgreSQL, plus a Caddy proxy under the `server` profile), `n8n/docker-compose.local.yml` (local override, `127.0.0.1:5678`), `n8n/Caddyfile` and `n8n/.env.example`. They follow the requirements below and were validated with `docker compose config`; they haven't been started from this repository. The development/demo instance predates these files and isn't yet aligned with them (limits, health checks, editor allow-list).
 
 ## Stack
 | Part | Choice |

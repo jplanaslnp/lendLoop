@@ -106,4 +106,11 @@ Deploy access allows all operator functions, so keep it limited.
 2. Check that the save settings are still off and that no email step was added.
 3. Review the full diff and run the export tests (`tests/unit/n8nWorkflows.test.ts`) when they are approved.
 
-The sanitized Docker Compose and reverse proxy files, and `n8n/.env.example`, are a separate, approved step.
+## Docker Compose
+
+`docker-compose.yml` runs n8n Community Edition with PostgreSQL. On a server, `--profile server` adds Caddy (HTTPS, only `/webhook/*` and `/healthz` public, editor limited to `EDITOR_ALLOWED_IPS`). `docker-compose.local.yml` binds n8n to `127.0.0.1:5678` without a proxy, for local editing. Copy `.env.example` to `.env` (mode 600 on a server) and never commit it.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d   # local
+docker compose --profile server up -d                                    # VPS
+```

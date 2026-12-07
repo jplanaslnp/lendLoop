@@ -85,3 +85,11 @@ export function formatLogTime(date: Date, now: Date): string {
   const hm = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
   return `${isSameDay(date, now) ? "Today" : formatShort(date)} · ${hm}`;
 }
+
+/** "today", "yesterday" or "3 days ago", by local calendar day. */
+export function formatDaysAgo(date: Date, now: Date): string {
+  const days = diffDays(addDays(date, 0), addDays(now, 0));
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${days} days ago`;
+}

@@ -41,7 +41,7 @@ Claims use the same fields with `purpose: "claim"`. Results use `purpose: "resul
 
 ## Workflow B — Daily overdue reminders
 
-**Status:** on in development since 2026-12-01. The workflow is published, but its first scheduled run hasn't been checked yet. For step 5, the project owner chose real email on 2026-12-01: n8n asks Convex to send each reminder, and Convex emails it through Resend, so n8n never gets addresses or content. See `docs/DECISIONS.md` (Phase 11).
+**Status:** on in development since 2026-12-01. The daily runs from 2026-12-02 to 2026-12-07 were checked: one reminder per overdue loan per day, one attempt each, written back as `SENT`. For step 5, the project owner chose real email on 2026-12-01: n8n asks Convex to send each reminder, and Convex emails it through Resend, so n8n never gets addresses or content. See `docs/DECISIONS.md` (Phase 11).
 
 ### Trigger
 n8n Schedule Trigger, once daily at a configured time and timezone.
@@ -102,4 +102,4 @@ Before committing exports:
 Development uses the development/demo instance on the VPS, and production will be a separate, isolated instance. Local Docker Compose is optional, for offline workflow editing. During the automation phase, add a sanitized Docker Compose definition to the repository (`n8n/docker-compose.yml`, n8n + PostgreSQL, plus the HTTPS reverse proxy for a VPS), with persistent volumes, `restart: unless-stopped` and health checks. The editor is never a public surface: protect it with the n8n owner account and restrict it further on the VPS (IP allow-list, SSH tunnel or VPN). Only the webhook paths are publicly reachable, over HTTPS. If n8n is run locally, keep its data in a local volume, protect the editor with local-only credentials, and never expose it publicly without TLS and authentication. Details and the backup/recovery procedure: `docs/17_N8N_SELF_HOSTING.md`.
 
 ## Bonus UI
-If time permits, show recent automation activity on loan details (e.g. “Reminder sent 2 days ago”) using Convex records, not direct n8n API calls from the browser.
+Done in Phase 12: the loan detail panel shows when the latest overdue reminder was sent (“Reminder sent 2 days ago”, or “Reminder sent to Bruno today” for the owner). `borrowRequests.mine` and `loans.incoming` return `lastReminderAt` from `automationReminders` (`convex/lib/reminderActivity.ts`): only the time of the latest `sent` reminder, only to the loan's borrower and owner. The browser never calls n8n.

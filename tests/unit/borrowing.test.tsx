@@ -250,6 +250,7 @@ const mine = (extra: Partial<MyRequest> = {}): MyRequest => ({
   cancelReason: null,
   declineReason: null,
   dueAt: null,
+  lastReminderAt: null,
   pickupNote: null,
   history: [
     {
@@ -287,6 +288,7 @@ const incoming = (extra: Partial<IncomingRequest> = {}): IncomingRequest => ({
   message: "Hi! For a weekend project.",
   createdAt: at(9, 5),
   dueAt: null,
+  lastReminderAt: null,
   cancelledBy: null,
   cancelReason: null,
   declineReason: null,
@@ -451,6 +453,23 @@ describe("Borrowing page: loan steps", () => {
     expect(labels).not.toContain("Cancel Request");
   });
 
+  it("shows when the latest overdue reminder was sent", () => {
+    state.queries["borrowRequests:mine"] = [
+      mine({
+        status: "overdue",
+        lastReminderAt: new Date(2026, 10, 26, 9, 0).getTime(),
+      }),
+    ];
+    withAuth(<BorrowingScreen />);
+    expect(screen.getByText(/Reminder sent\s+2 days ago/)).toBeInTheDocument();
+  });
+
+  it("shows no reminder line when none was sent", () => {
+    state.queries["borrowRequests:mine"] = [mine({ status: "overdue" })];
+    withAuth(<BorrowingScreen />);
+    expect(screen.queryByText(/Reminder sent/)).not.toBeInTheDocument();
+  });
+
   it("explains requests declined because the dates were taken", () => {
     state.queries["borrowRequests:mine"] = [
       mine({ status: "declined", declineReason: "dates_taken" }),
@@ -550,6 +569,19 @@ describe("Lending page (Convex)", () => {
         screen.getByText("Those dates are already taken by another loan."),
       ).toBeInTheDocument(),
     );
+  });
+
+  it("tells the owner when the borrower was reminded", () => {
+    state.queries["loans:incoming"] = [
+      incoming({
+        status: "overdue",
+        lastReminderAt: new Date(2026, 10, 28, 9, 0).getTime(),
+      }),
+    ];
+    withAuth(<LendingScreen />);
+    expect(
+      screen.getByText(/Reminder sent to \S+\s+today/),
+    ).toBeInTheDocument();
   });
 
   it("builds the timeline from the request history", () => {

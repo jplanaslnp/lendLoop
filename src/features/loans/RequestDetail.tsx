@@ -8,7 +8,7 @@ import { Timeline } from "@/components/ui/Timeline";
 import { LOAN_STATUS_STYLES } from "@/config/loanStatus";
 import { ROUTES } from "@/config/navigation";
 import { cn } from "@/lib/cn";
-import { formatRangeWithYear, pluralDays } from "@/lib/dates";
+import { formatDaysAgo, formatRangeWithYear, pluralDays } from "@/lib/dates";
 import { rangeLength } from "@/lib/dateRange";
 
 import {
@@ -192,6 +192,16 @@ export function RequestDetail({
             </div>
           </div>
         </div>
+
+        {request.lastReminderAt != null ? (
+          <p className="mt-3 mb-0 flex items-center gap-2 px-1 text-[13.5px] text-ink-soft">
+            <Icon name="bell" size={16} className="flex-none" />
+            <span>
+              Reminder sent {isOwner ? `to ${person.first} ` : ""}
+              {formatDaysAgo(new Date(request.lastReminderAt), today)}
+            </span>
+          </p>
+        ) : null}
 
         <Timeline steps={getTimeline(request, today)} />
       </div>

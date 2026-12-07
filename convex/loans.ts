@@ -18,6 +18,7 @@ import {
 import { ownerDto, photosOf, toOwner } from "./listings";
 import { getActiveMember, requireUser } from "./lib/auth";
 import { applyTransition } from "./lib/history";
+import { lastReminderSentAt } from "./lib/reminderActivity";
 import {
   canTransition,
   TRANSITIONS,
@@ -337,6 +338,8 @@ const incomingDto = v.object({
   message: v.union(v.string(), v.null()),
   createdAt: v.number(),
   dueAt: v.union(v.number(), v.null()),
+  /** When the latest overdue reminder was sent to the borrower, or null. */
+  lastReminderAt: v.union(v.number(), v.null()),
   cancelledBy: v.union(v.literal("you"), v.literal("borrower"), v.null()),
   cancelReason: v.union(cancelReasonValidator, v.null()),
   declineReason: v.union(v.literal("dates_taken"), v.null()),
@@ -383,6 +386,7 @@ export const incoming = query({
         message: r.message ?? null,
         createdAt: r.createdAt,
         dueAt: r.dueAt ?? null,
+        lastReminderAt: await lastReminderSentAt(ctx, r._id),
         cancelledBy: cancelledByOf(r, owner._id),
         cancelReason: r.cancelReason ?? null,
         declineReason:

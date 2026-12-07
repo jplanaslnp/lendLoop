@@ -39,6 +39,8 @@ export type LoanView = {
   start: string;
   end: string;
   log: Partial<Record<RequestLogKey, string>>;
+  /** When the latest overdue reminder email went to the borrower (ms). */
+  lastReminderAt?: number | null;
   item: { name: string; photo: string | null; routeId: string };
   /** The other party: the owner on Borrowing, the borrower on Lending. */
   person: {
@@ -169,6 +171,7 @@ function base(
     start: request.startDate,
     end: addIsoDays(request.endDate, -1),
     log: logOf(request, now),
+    lastReminderAt: request.lastReminderAt,
     item: {
       name: request.listing.name,
       photo: request.listing.photo,

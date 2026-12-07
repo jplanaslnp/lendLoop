@@ -355,3 +355,16 @@ Known limitations:
 - **Server:** n8n's owner doesn't use two-factor sign-in, and there are no limits on log size. Outside monitoring isn't set up, so nobody is alerted if the daily run stops, although the health check fails.
 - **Development only:** Production isn't set up (Clerk, Convex, email, n8n and domain), and the code refuses to send from it.
 - **Open from Phase 10:** spam, email links, and the privacy notice, which must also cover reminders.
+
+## Notes from Phase 12 (hardening, documentation and delivery, 2026-12-07)
+Done in one pass, at the project owner's request:
+- **Phase 11 checked and committed:** daily runs from 2026-12-02 to 2026-12-07 each sent one reminder per overdue loan, in one attempt, written back as `SENT`. No open automation failures.
+- **Docker Compose:** `n8n/docker-compose.yml`, `n8n/docker-compose.local.yml`, `n8n/Caddyfile`, `n8n/.env.example`. Validated with `docker compose config` only; not started from the repository. The development/demo instance still runs its older Compose file.
+- **Recent activity UI (bonus):** `lastReminderAt` on `borrowRequests.mine` and `loans.incoming`, shown in the loan detail panel. Only the time of the latest `sent` reminder, only to the loan's two parties.
+- **README:** architecture, both workflows, reliability, environment variables, security and data-minimization decisions, and the production note.
+- **Convex dev:** the deployed site's origin was added to `APP_ORIGINS` (localhost kept).
+
+Still open:
+- The error workflow stays unlinked (see Phase 10 notes and `n8n/README.md`, "What n8n stores"); failures are visible through Convex status/health and n8n's failed-run count. Linking it is a production item.
+- `E2E_CLERK_USER_*` are missing locally, so the signed-in Playwright tests were skipped (18 passed, 16 skipped).
+- Hetzner backups and an off-server copy of `N8N_ENCRYPTION_KEY` are still unconfirmed.

@@ -11,6 +11,7 @@ import { ownerDto, photosOf, toOwner, visibleOwner } from "./listings";
 import { getActiveMember, requireUser } from "./lib/auth";
 import { applyTransition, recordCreated } from "./lib/history";
 import { canTransition, PICKUP_NOTE_VISIBLE } from "./lib/lifecycle";
+import { lastReminderSentAt } from "./lib/reminderActivity";
 import {
   BLOCKING_STATUSES,
   checkRequestDates,
@@ -431,6 +432,8 @@ const myRequestDto = v.object({
   declineReason: v.union(v.literal("dates_taken"), v.null()),
   /** UTC instant the loan becomes overdue (set at pickup). */
   dueAt: optionalTime,
+  /** When the latest overdue reminder was sent to the caller, or null. */
+  lastReminderAt: v.union(v.number(), v.null()),
   /** The owner's pickup note: only once the request is approved. */
   pickupNote: v.union(v.string(), v.null()),
   history: v.array(historyDto),
@@ -487,6 +490,7 @@ export const mine = query({
         declineReason:
           r.declineReason === "dates_taken" ? ("dates_taken" as const) : null,
         dueAt: r.dueAt ?? null,
+        lastReminderAt: await lastReminderSentAt(ctx, r._id),
         pickupNote: PICKUP_NOTE_VISIBLE.has(r.status)
           ? (r.pickupNote ?? null)
           : null,

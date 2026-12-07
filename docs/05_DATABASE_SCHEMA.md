@@ -13,6 +13,7 @@ Application profile keyed by Clerk subject.
 - `updatedAt: number`
 - optional `disabledAt: number`
 - optional `profileCode: string` (random, unique and permanent code for the profile link, set only by the server; index)
+- optional `borrowingSeenAt`, `lendingSeenAt: number` (when the member last opened that tab; set only by `activity.markSeen` for the caller)
 
 Do not allow users to set their own role or trusted status.
 
@@ -73,7 +74,7 @@ Notification outbox (Phase 10). A row is added in the same transaction as its `r
 - `acknowledgedAt?`, `operatorReason?`, `replayOf?`, `duplicateRiskAccepted?`
 - `createdAt`, `updatedAt`
 
-Indexes: by eventKey, by request, and by status with createdAt, nextAttemptAt, leaseExpiresAt, finishedAt, acknowledgedAt or lastErrorCode. Others cover real-email limits, delivery problems and expired failures. Missing numbers sort before every number, so date ranges need a lower bound.
+Indexes: by eventKey, by request, by recipient with role and createdAt (the tab dots, `convex/activity.ts`), and by status with createdAt, nextAttemptAt, leaseExpiresAt, finishedAt, acknowledgedAt or lastErrorCode. Others cover real-email limits, delivery problems and expired failures. Missing numbers sort before every number, so date ranges need a lower bound.
 
 ## `automationPayloads`
 The exact content frozen at an event's first claim: `eventId`, `subject`, `text`, `html`, `createdAt`. Only real email adds `from` and `to`. No public function or endpoint returns it, and it's deleted when the event ends. Index by event.

@@ -174,6 +174,12 @@ export default defineSchema({
      * in; seed users have none. Not a secret.
      */
     profileCode: v.optional(v.string()),
+    /**
+     * When this member last opened Borrowing / Lending. Notifications for
+     * them created later light the dot on that tab (convex/activity.ts).
+     */
+    borrowingSeenAt: v.optional(v.number()),
+    lendingSeenAt: v.optional(v.number()),
   })
     .index("by_clerkId", ["clerkId"])
     .index("by_profileCode", ["profileCode"])
@@ -408,6 +414,11 @@ export default defineSchema({
       "firstClaimedAt",
     ])
     .index("by_deliveryProblemAt", ["deliveryProblemAt"])
+    .index("by_recipient_and_role_and_createdAt", [
+      "recipientUserId",
+      "recipientRole",
+      "createdAt",
+    ])
     .index("by_status_code_and_acknowledgedAt", [
       "status",
       "lastErrorCode",

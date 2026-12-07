@@ -8,11 +8,12 @@ import { ROUTES, type NavKey } from "@/config/navigation";
 import { useAuthUi } from "@/features/auth/AuthProvider";
 import { UserAvatar } from "@/features/auth/UserAvatar";
 import { useCurrentUser } from "@/features/auth/useCurrentUser";
+import { useNavActivity } from "@/features/notifications/NavActivity";
 import { cn } from "@/lib/cn";
 
 import { Logo } from "./Logo";
 
-/** Small purple notification dot used on Borrowing/Lending (mock). */
+/** Small purple dot on Borrowing/Lending when that tab has news. */
 function NavDot({ className }: { className: string }) {
   return (
     <span
@@ -23,20 +24,20 @@ function NavDot({ className }: { className: string }) {
 }
 
 const DESKTOP_TABS: {
-  key: NavKey;
+  key: Extract<NavKey, "explore" | "borrowing" | "lending">;
   label: string;
   href: string;
-  dot: boolean;
 }[] = [
-  { key: "explore", label: "Explore", href: ROUTES.explore, dot: false },
-  { key: "borrowing", label: "Borrowing", href: ROUTES.borrowing, dot: true },
-  { key: "lending", label: "Lending", href: ROUTES.lending, dot: true },
+  { key: "explore", label: "Explore", href: ROUTES.explore },
+  { key: "borrowing", label: "Borrowing", href: ROUTES.borrowing },
+  { key: "lending", label: "Lending", href: ROUTES.lending },
 ];
 
 /** Desktop (≥760px) sticky header with centred tab navigation. */
 export function DesktopHeader({ active }: { active?: NavKey }) {
   const { isLoaded, isSignedIn, guardLink, openAuth } = useAuthUi();
   const user = useCurrentUser();
+  const activity = useNavActivity();
   return (
     <header className="sticky top-0 z-20 hidden border-b border-solid border-[rgba(47,70,54,.07)] bg-[rgba(246,249,243,.86)] backdrop-blur-[14px] backdrop-saturate-[1.4] md:block">
       <div className="mx-auto box-border grid h-[68px] max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center gap-6 px-8 xl:px-14">
@@ -60,7 +61,9 @@ export function DesktopHeader({ active }: { active?: NavKey }) {
                 )}
               >
                 {tab.label}
-                {tab.dot ? <NavDot className="top-[18px] right-2.5" /> : null}
+                {tab.key !== "explore" && activity[tab.key] ? (
+                  <NavDot className="top-[18px] right-2.5" />
+                ) : null}
               </Link>
             );
           })}
@@ -118,6 +121,7 @@ export function DesktopHeader({ active }: { active?: NavKey }) {
 }
 
 function BellButton() {
+  const { borrowing, lending } = useNavActivity();
   return (
     <button
       type="button"
@@ -125,10 +129,12 @@ function BellButton() {
       className="relative flex size-11 items-center justify-center border-none bg-transparent text-forest"
     >
       <Icon name="bell" size={22} strokeWidth={1.7} />
-      <span
-        className="absolute top-[9px] right-2.5 box-content size-[7px] rounded-full border-[1.5px] border-solid border-header bg-primary"
-        aria-hidden
-      />
+      {borrowing || lending ? (
+        <span
+          className="absolute top-[9px] right-2.5 box-content size-[7px] rounded-full border-[1.5px] border-solid border-header bg-primary"
+          aria-hidden
+        />
+      ) : null}
     </button>
   );
 }

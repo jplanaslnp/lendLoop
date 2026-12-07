@@ -651,6 +651,8 @@ describe("history", () => {
       }
     }
     expect(writes.sort()).toEqual([
+      // Only the caller's own "seen" time for a tab dot; no history.
+      "activity.markSeen",
       // Phase 9 admin mutations (each audited; roles only via internal setRole).
       "admin.grantTrustedLender",
       "admin.removeListing",

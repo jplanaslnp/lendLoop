@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ROUTES, type NavKey } from "@/config/navigation";
 import { useAuthUi } from "@/features/auth/AuthProvider";
+import { useNavActivity } from "@/features/notifications/NavActivity";
 import { cn } from "@/lib/cn";
 
 const ITEMS: {
@@ -13,35 +14,30 @@ const ITEMS: {
   href: string;
   icon: IconName;
   activeIcon?: IconName;
-  dot: boolean;
 }[] = [
   {
     key: "explore",
     label: "Explore",
     href: ROUTES.explore,
     icon: "home",
-    dot: false,
   },
   {
     key: "borrowing",
     label: "Borrowing",
     href: ROUTES.borrowing,
     icon: "borrow",
-    dot: true,
   },
   {
     key: "lending",
     label: "Lending",
     href: ROUTES.lending,
     icon: "lend",
-    dot: true,
   },
   {
     key: "share",
     label: "Share",
     href: ROUTES.share,
     icon: "shareSquare",
-    dot: false,
   },
   {
     key: "profile",
@@ -49,13 +45,13 @@ const ITEMS: {
     href: ROUTES.profile,
     icon: "user",
     activeIcon: "userFilled",
-    dot: false,
   },
 ];
 
 /** Fixed mobile (<760px) tab bar for authenticated app pages. */
 export function MobileBottomNav({ active }: { active?: NavKey }) {
   const { guardLink } = useAuthUi();
+  const activity = useNavActivity();
   return (
     <nav
       aria-label="Main"
@@ -82,7 +78,8 @@ export function MobileBottomNav({ active }: { active?: NavKey }) {
               strokeWidth={isActive ? (item.activeIcon ? 1.7 : 2.2) : 1.7}
             />
             {item.label}
-            {item.dot ? (
+            {(item.key === "borrowing" || item.key === "lending") &&
+            activity[item.key] ? (
               <span
                 className="absolute top-1 left-[calc(50%+9px)] size-[7px] rounded-full bg-primary"
                 aria-hidden

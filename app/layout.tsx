@@ -6,6 +6,7 @@ import { siteConfig } from "@/config/site";
 import { ROUTES } from "@/config/navigation";
 import { AuthProvider } from "@/features/auth/AuthProvider";
 import { ProfileSync } from "@/features/auth/ProfileSync";
+import { NavActivityProvider } from "@/features/notifications/NavActivity";
 import { AUTH_QUERY, SIGN_IN_GATE_VALUE } from "@/features/auth/returnTo";
 import { ConvexClientProvider } from "@/lib/convex/ConvexClientProvider";
 
@@ -46,7 +47,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           <ConvexClientProvider>
             <ProfileSync />
-            <AuthProvider>{children}</AuthProvider>
+            <NavActivityProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </NavActivityProvider>
           </ConvexClientProvider>
         </ClerkProvider>
       </body>

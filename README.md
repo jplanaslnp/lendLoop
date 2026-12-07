@@ -71,7 +71,9 @@ Notification channel: the exported workflow uses a **logged mock** step. In the 
 |---|---|
 | Duplicates on retry | Outbox event IDs and reminder keys are unique. Each attempt can be claimed once. Write-backs are idempotent and repeated ones are no-ops. Covered by tests (`tests/convex/automation*.test.ts`, `tests/convex/reminders.test.ts`). |
 | n8n down | Events stay `pending` in Convex and are retried with backoff for a bounded window, then become `failed`. They're never silently dropped. |
-| Failures visible | `npx convex run automation:status` lists counts and open failures. `GET /automation/health` returns 503 while a failure is open, for an uptime monitor. Failed n8n runs show in n8n's failed-execution count. `error-handler.json` is an Error Trigger workflow that keeps only the workflow name and execution ID. |
+| Failures visible | `npx convex run automation:status` lists counts and open failures. `GET /automation/health` returns 503 while a failure is open, for an uptime monitor. Failed n8n runs show in n8n's failed-execution count. This Convex-side tracking is the "equivalent" of an error workflow (see below). |
+
+**Why the n8n error workflow is not linked.** `error-handler.json` is an Error Trigger workflow that keeps only the workflow name and execution ID. It is deliberately **not linked** to the two workflows. n8n hands an error workflow the full failed request, including its HMAC signature, short-lived token and loan ID, and stores that input in its database *before* the workflow can drop those fields. The data expires within 5 minutes and can't be replayed, because each attempt is claimed once. Even so, I chose not to let n8n persist it for real loans. Failures are already visible and never silent: Convex keeps the outbox and reminder state, `automation:status` and `/automation/health` report open failures, and n8n counts failed runs. In production I would link an error workflow only after confirming it stores nothing sensitive (see the production note).
 | Manual recovery | `automation:replay` and `automation:acknowledge` (operator-only, internal functions) with a required reason. |
 
 ### Bonus: activity on each loan

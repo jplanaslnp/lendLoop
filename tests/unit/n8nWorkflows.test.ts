@@ -48,14 +48,16 @@ describe("every workflow export", () => {
     ]);
   });
 
-  it("is inactive, saves no runs and isn't linked to an error workflow", () => {
+  it("is inactive and saves no runs, except the error handler's alert log", () => {
     for (const file of FILES) {
       const workflow = load(file);
       expect(workflow.active, file).toBe(false);
       expect(workflow.settings, file).toEqual({
         executionOrder: "v1",
         saveDataErrorExecution: "none",
-        saveDataSuccessExecution: "none",
+        // The error handler's saved successful runs are its logged alerts.
+        saveDataSuccessExecution:
+          file === "error-handler.json" ? "all" : "none",
         saveManualExecutions: false,
         saveExecutionProgress: false,
         executionTimeout: 300,

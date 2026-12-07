@@ -1,6 +1,6 @@
 # LendLoop n8n workflows
 
-Sanitized exports for the **development** n8n instance (Phases 10 and 11). They have **no email step and no email credential**. **The two Phase 10 workflows are only used in mock mode.** Their real emails are sent by Convex without contacting n8n (`docs/18_EMAIL_AND_PRIVACY.md`). Both are imported. The Phase 11 workflow is **published, and reminders are on** in development since 2026-12-01 (see "Overdue reminders" below). The main workflow is published and connected to Convex **development**. The error handler is unpublished and unlinked.
+Sanitized exports for the **development** n8n instance (Phases 10 and 11). They have **no email step and no email credential**. **The two Phase 10 workflows are only used in mock mode.** Their real emails are sent by Convex without contacting n8n (`docs/18_EMAIL_AND_PRIVACY.md`). Both are imported. The Phase 11 workflow is **published, and reminders are on** in development since 2026-12-01 (see "Overdue reminders" below). The main workflow is published and connected to Convex **development**. The error handler is published and linked to both workflows (2026-12-07).
 
 Convex decides whether an event may run, and handles retries and duplicates. n8n checks the request, asks Convex for permission (a claim), runs the mock step and reports the result. Use **fake data only**.
 
@@ -8,7 +8,7 @@ Convex decides whether an event may run, and handles retries and duplicates. n8n
 |---|---|
 | `workflows/request-notification.json` | Receives an event, claims it, runs the mock step and reports the result |
 | `workflows/overdue-reminders.json` | Once a day, gets the reminders that are due, asks Convex to send each one and saves the result |
-| `workflows/error-handler.json` | Keeps only the workflow name and execution ID. Sends nothing. **Leave it unlinked during mock testing** |
+| `workflows/error-handler.json` | Error Trigger. Logs a mock alert that keeps only the workflow name and execution ID, and sends nothing. Its successful runs are saved: that list is the alert log |
 
 Never commit server addresses, URLs, versions that identify the server, security findings, credentials or real data. Keep those in private notes.
 
@@ -36,8 +36,8 @@ Server hardening, backup improvements and outside monitoring are postponed. They
 
 Convex also needs `N8N_WEBHOOK_URL` and `AUTOMATION_HEALTH_TOKEN`. Its four secrets must all be different. `N8N_WEBHOOK_TOKEN` is never sent: Convex uses it to sign an access token (JWT) that expires after 5 minutes.
 
-5. **Before publishing**, open the workflow settings and check that all four save settings are off (failed, successful and manual runs, and progress), and that the timeout is 5 minutes. Do the same for the error handler, even though it stays unpublished.
-6. Leave **Error workflow** empty.
+5. **Before publishing**, open the workflow settings and check that all four save settings are off (failed, successful and manual runs, and progress), and that the timeout is 5 minutes. The error handler is the exception: it saves **successful** runs (its alert log) and nothing else.
+6. Publish the error handler first (n8n only offers published workflows), then set **Error workflow** to `LendLoop error handler` in both workflows. The exports leave this setting out because it holds an instance-specific workflow ID.
 7. Don't enable environment access for nodes. These workflows don't need it.
 
 `mockOutcome` in `Settings` is `SENT`. For drills it can be `TEMPORARY`, `REJECTED` or `UNKNOWN`. Publish the change, then set it back to `SENT` and publish again.
@@ -49,7 +49,7 @@ Every day at 09:00 `Europe/Madrid` time, summer and winter (the workflow's own s
 1. Import it, and leave it inactive.
 2. In `Settings`, replace the three `.invalid` addresses with the Convex **development** ones.
 3. In `Sign Due`, `Sign Send` and `Sign Result`, choose the existing n8n-to-Convex HMAC credential. No new secret is needed.
-4. Importing from a URL drops the settings and lets n8n choose credentials. Before the first run, check all three credentials, the save settings and the timeout (step 5 above), then reload the page and check the settings again. Leave **Error workflow** empty. Set the **time zone** to `Europe/Madrid` too, because it is also lost on import.
+4. Importing from a URL drops the settings and lets n8n choose credentials. Before the first run, check all three credentials, the save settings and the timeout (step 5 above), then reload the page and check the settings again. Set **Error workflow** to `LendLoop error handler` (step 6 above). Set the **time zone** to `Europe/Madrid` too, because it is also lost on import.
 
 ### Turn on, stop and go back
 **Turn on reminders only after the project owner's explicit approval** (`docs/DECISIONS.md`, Phase 11). Development only:
@@ -67,11 +67,11 @@ Every day at 09:00 `Europe/Madrid` time, summer and winter (the workflow's own s
 
 These points come from reading the source of the n8n version in use. Only the run list was checked on the real instance: it was empty.
 
-- **Finished runs:** the main workflow saves no run data. A failed request to Convex ends the run normally, so its details don't reach an error workflow.
+- **Finished runs:** the main workflows save no run data. A failed request to Convex doesn't throw (`continueRegularOutput`), so its request and signature never reach the error workflow. The reminders workflow then stops at `Fail Run` with a fixed message.
 - **While a run is active, and shortly after:** n8n creates a database row at the start that can include the webhook's headers and body. These hold the access token, the request signature and the event ID, but never a secret, personal data or notification content. After a production run ends, n8n marks the row for deletion. The next cleanup removes it (every 15 minutes by default). A crash can leave it for longer, and a database backup could include it.
 - **Limits of that data:** the token and the signed timestamp stop being accepted after 5 minutes (n8n's and Convex's clocks must be correct), and Convex accepts each claim only once. This isn't the same as never storing a signature, and workflow settings can't remove that temporary row. **The project owner approved this for development mock tests only (2026-11-29)**, with these conditions: fake data only, no real email, no production use, no reusable secrets in run data, logs or backups, and the shortest safe retention. Replay protection and one-time claims must also be verified. The approval doesn't relax any other rule.
 - **Manual runs:** n8n keeps them for a while even when saving is off. **Don't test with real requests in the editor.** Use fake data and throwaway credentials only.
-- **Error workflows:** n8n passes them the full error. After a failed HTTP step, that can include the request and its signature. n8n can also store that input in the error workflow's own temporary row, **before** `Keep Safe Fields` runs. That's why the error handler stays unlinked. Convex health shows failed deliveries instead.
+- **Error workflow:** linked to both workflows. n8n passes it error metadata only: the message, the failing node's name and settings, a stack trace, and the workflow name and execution ID. It gets no input items. A throwaway failing workflow on the development instance confirmed this. The handler saves its successful runs as the alert log, and only these metadata fields are in them. Never let an HTTP step throw (keep `continueRegularOutput`), or its error could carry the request.
 - **Outside the workflow:** server logs, the reverse proxy and backups have their own settings. Make sure none of them record request headers or bodies.
 
 ## HMAC test (before connecting an instance)
@@ -85,7 +85,7 @@ Use a separate temporary workflow with fake data and throwaway credentials. It m
 5. Every expression evaluates as expected. The binary data is gone after `Expected Signature`, and later steps don't need it.
 6. Text signed by the outgoing Crypto nodes is sent **byte for byte**, and redirects aren't followed.
 7. Sending the same valid request twice never gets a second claim (check this with Convex once connected). After a success, a rejection, a timeout and a failed node, look for the headers, signature and event ID in the run list, the database and the logs. Repeat this after the next cleanup. Don't copy the values into notes.
-8. Failed HTTP steps don't start an error workflow.
+8. Failed HTTP steps don't throw, so the error workflow only gets fixed messages from `Fail Run`, never a request or signature.
 
 If any check fails, stop and review the design. Don't enable environment access or weaken a check to make it pass.
 

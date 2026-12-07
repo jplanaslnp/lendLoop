@@ -363,8 +363,8 @@ Done in one pass, at the project owner's request:
 - **Recent activity UI (bonus):** `lastReminderAt` on `borrowRequests.mine` and `loans.incoming`, shown in the loan detail panel. Only the time of the latest `sent` reminder, only to the loan's two parties.
 - **README:** architecture, both workflows, reliability, environment variables, security and data-minimization decisions, and the production note.
 - **Convex dev:** the deployed site's origin was added to `APP_ORIGINS` (localhost kept).
+- **Error workflow linked (2026-12-07):** the project owner chose to meet the brief literally. `LendLoop error handler` is published and set as the Error workflow of both workflows on the development instance, and it logs a mock alert (workflow name and execution ID only). This replaces the earlier "unlinked" decision. A throwaway failing workflow confirmed that the Error Trigger receives only error metadata, never input items, signatures, tokens or loan IDs. It was deleted afterwards. HTTP steps keep `continueRegularOutput`, so they never pass a request to it.
 
 Still open:
-- The error workflow stays unlinked (see Phase 10 notes and `n8n/README.md`, "What n8n stores"); failures are visible through Convex status/health and n8n's failed-run count. Linking it is a production item.
 - `E2E_CLERK_USER_*` are missing locally, so the signed-in Playwright tests were skipped (18 passed, 16 skipped).
 - Hetzner backups and an off-server copy of `N8N_ENCRYPTION_KEY` are still unconfirmed.

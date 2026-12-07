@@ -1,5 +1,5 @@
 {
-  "name": "LendLoop error handler (unlinked)",
+  "name": "LendLoop error handler",
   "active": false,
   "nodes": [
     {
@@ -36,7 +36,7 @@
         "includeOtherFields": false,
         "options": {}
       },
-      "notes": "Drops the error, its message and the URL. Sends nothing.",
+      "notes": "Logged mock alert: keeps only the workflow name and execution ID. Sends nothing.",
       "notesInFlow": true
     }
   ],
@@ -56,7 +56,7 @@
   "settings": {
     "executionOrder": "v1",
     "saveDataErrorExecution": "none",
-    "saveDataSuccessExecution": "none",
+    "saveDataSuccessExecution": "all",
     "saveManualExecutions": false,
     "saveExecutionProgress": false,
     "executionTimeout": 300,

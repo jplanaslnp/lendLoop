@@ -61,16 +61,16 @@ function Person({
   wide: boolean;
 }) {
   return wide ? (
-    <div className="flex items-center gap-2.5 text-[15px] text-forest">
+    <div className="flex min-w-0 items-center gap-2.5 text-[15px] text-forest">
       <Face
         request={request}
         size={28}
         className="size-7 flex-none rounded-full bg-cover bg-center"
       />
-      <span className="font-medium">{name}</span>
-      <span className="flex items-center gap-1.5 text-ink-muted">
-        <span className="size-1 rounded-full bg-ink-muted" aria-hidden />
-        {building}
+      <span className="flex-none font-medium whitespace-nowrap">{name}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-ink-muted">
+        <span className="size-1 flex-none rounded-full bg-ink-muted" aria-hidden />
+        <span className="truncate">{building}</span>
       </span>
     </div>
   ) : (
@@ -80,8 +80,8 @@ function Person({
         size={22}
         className="size-[22px] flex-none rounded-full bg-cover bg-center"
       />
-      <span className="font-semibold whitespace-nowrap">{name}</span>
-      <span className="whitespace-nowrap text-ink-muted">· {building}</span>
+      <span className="flex-none font-semibold whitespace-nowrap">{name}</span>
+      <span className="min-w-0 truncate text-ink-muted">· {building}</span>
     </div>
   );
 }
